@@ -265,7 +265,7 @@ export const agentCounts = (states: readonly AgentState[]): string =>
     return count > 0 ? [`${count} ${state}`] : []
   }), `${states.length}`].join(' · ')
 
-/** ANSI's dim on and off: the subagent panel draws a row's text as it is given, escapes and all. */
+/** ANSI's dim on and off: an `AgentRow`'s body is drawn as it is given, its SGR styles kept. */
 const DIM_ON = '\u001b[2m'
 const DIM_OFF = '\u001b[22m'
 
@@ -273,21 +273,15 @@ const DIM_OFF = '\u001b[22m'
 const plainOf = (text: string): string => text.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ')
 
 /**
- * A subagent's row for Claude Code's subagent panel, as the band lists it: its
- * name (its type after it), its task, then dim how long it has run, its tool
- * calls and the one it runs, and its tokens where its requests were seen (the
- * last request's input with every output since, as the panel's own row counts).
+ * A subagent's row for Claude Code's agent panel (the `body` of its
+ * `AgentRow`), as the band lists it: its name (its type after it), its task,
+ * then dim how long it has run, its tool calls and the one it runs, and its
+ * tokens where its requests were seen (the last request's input with every
+ * output since, as the panel's own row counts).
  */
 export const panelRowOf = (agent: AgentRow, tokens: number | undefined): string =>
   `${plainOf(agent.name ?? agent.type)}${agent.name === null ? '' : ` ${DIM_ON}${plainOf(agent.type)}${DIM_OFF}`}  ${plainOf(agent.description)}` +
   `${DIM_ON} · ${duration(agent.seconds)}${plainOf(toolsOf(agent))}${tokens === undefined ? '' : ` · ${tokensShort(tokens)} tokens`}${DIM_OFF}`
-
-/**
- * What the subagent panel's script hands on: a JSON line for each subagent the
- * HUD lists, by the id the panel's rows carry (the agent's own); '' for none.
- */
-export const panelRowsText = (agents: readonly AgentRow[], tokens: ReadonlyMap<string, number>): string =>
-  agents.map(agent => `${JSON.stringify({ id: agent.id, content: panelRowOf(agent, tokens.get(agent.id)) })}\n`).join('')
 
 /** A model's name without a `[1m]` tag or a date, so two spellings of one model compare equal. */
 export const modelBase = (model: string): string => model.replace(/\[[^\]]*\]$/, '').replace(/-\d{8}$/, '')

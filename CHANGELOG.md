@@ -2,6 +2,25 @@
 
 pane-mod의 버전별 변경 사항을 최신 버전부터 적습니다. 버전 번호는 [Semantic Versioning](https://semver.org/lang/ko/)을 따릅니다. 기능을 추가하면 minor 버전을, 문제만 고치면 patch 버전을 올립니다. 설치본을 새 버전으로 바꾸는 방법은 [INSTALL.md](INSTALL.md) 6장에 있습니다.
 
+## 1.2.1 (2026-11-30)
+
+Claude Code 2.1.332에서 나오는 경고 두 가지에 대응했습니다. 필요한 Claude Code 버전은 2.1.319 그대로입니다.
+
+### 변경
+
+- 서브에이전트 패널의 행을 mod의 `ui.render` hook(`AgentRow`)으로 그립니다. 1.2.0은 플러그인의 `settings.json`으로 `subagentStatusLine`을 지정했는데, Claude Code가 이 방식에 `subagentStatusLine is deprecated in favor of mods and will stop working in a future release` 경고를 표시하고 이후 버전에서 없앨 예정이기 때문입니다. 행의 내용은 전과 같고, 행의 내용(`body`)만 바꾸므로 나머지는 Claude Code가 그리는 그대로입니다. 이 기능은 Claude Code 2.1.326 이상에서 동작하며, 그보다 낮은 버전에서는 패널이 기본 행을 그립니다.
+- 플러그인의 `settings.json`과 `scripts/subagent-rows.sh`를 없앴습니다. mod가 데이터 폴더의 `subagents/<세션 ID>.jsonl`에 행을 쓰고 세션이 끝날 때 `/bin/rm`으로 지우던 일도 더 이상 하지 않습니다.
+
+### 수정
+
+- Claude Code 2.1.332의 `claude plugin validate`가 보고하던 타입 경고(`Type '"dock" | "inline" | "widget"' is not assignable to type '"dock" | "inline" | null'`)를 고쳤습니다. Pane의 `placement`에 Desktop 앱에서 최소화한 pane을 뜻하는 `widget`이 추가되었기 때문입니다. pane-mod는 `widget` 배치를 요청하지 않으므로 동작은 바뀌지 않습니다.
+
+### 문서
+
+- README와 README.en.md의 "서브에이전트 패널의 행", "이 mod가 컴퓨터에서 하는 일", 구조 표를 새 방식에 맞게 고쳤습니다. 외부 프로그램을 실행하는 경우는 두 가지로 줄었습니다.
+- INSTALL.md 7장에 deprecated 경고의 해결 방법을 추가하고, 서브에이전트 패널의 문제 해결을 고쳤습니다.
+- AGENTS.md의 기준 문서, 구조, hook 목록(26개), 작업 규칙을 고쳤습니다.
+
 ## 1.2.0 (2026-11-11)
 
 Claude Code 2.1.297부터 2.1.322까지의 mod 변경점을 반영했습니다. 이제 Claude Code 2.1.319 이상이 필요합니다.
