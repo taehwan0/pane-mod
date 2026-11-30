@@ -3,7 +3,7 @@ import type { AgentInfo, AudioClip, Elements, EngineInterface, FsEntry, ImageSou
 
 import type { AgentRow, AgentState, Alert, AlertKind, ChangeRow, LogAgent, LogCall, LogEntry, LogError, Outcome, SectionName, SessionColor, Snapshot, TaskItem, Totals } from '../types'
 
-import { addUsage, agentCounts, agentLine, askedOf, audioMime, bar, BAR_GLYPHS, barGlyphOf, baseName, cacheHitOf, callsLine, cellsOf, cleanOf, clip, clipStart, clockOf, colorOf, colorSaid, colorThemeOf, countHooks, countTool, dateOf, diffCounts, diffOf, doneOf, duration, effortGauge, effortGuess, effortLevelOf, effortSaid, effortTint, elapsed, errorLine, errorText, folderOf, frameAt, framesFor, gitDirOf, headName, hintTail, isEnded, isOwnData, isWorktreeDir, limitOf, limitSetting, lineDiff, linesOf, LOG_CAPS, logFrom, logMarkdown, logMatches, logWheel, markReached, mcpNameOf, mcpServersOf, memoryOf, minutesToFull, modelBase, modelName, nextFrame, NO_FRAMES, NO_TOTALS, oneLine, OUTCOME_WORDS, PANE_CARDS, PALETTES, paneOrderOf, panelRowsText, parentOf, partText, pathIn, recentOf, renameSaid, sealedOf, sessionColorOf, soundFiles, spriteFrames, stampOf, standing, STATE_ORDER, stateOf, sweepOf, targetOf, tasksFrom, tasksInOrder, tasksOfTodos, tint, tokensShort, toolKind, toolsLine, toolsOf, totalsFrom, updateTask, withOnce, withoutFrame, wrapCells } from './format'
+import { addUsage, agentCounts, agentLine, askedOf, audioMime, bar, BAR_GLYPHS, barGlyphOf, baseName, cacheHitOf, callsLine, cellsOf, cleanOf, clip, clipStart, clockOf, colorOf, colorSaid, colorThemeOf, countHooks, countTool, dateOf, diffCounts, diffOf, doneOf, duration, effortGauge, effortGuess, effortLevelOf, effortSaid, effortTint, elapsed, errorLine, errorText, folderOf, frameAt, framesFor, gitDirOf, headName, hintTail, isEnded, isOwnData, isWorktreeDir, limitOf, limitSetting, lineDiff, linesOf, LOG_CAPS, logFrom, logMarkdown, logMatches, logWheel, markReached, mcpNameOf, mcpServersOf, memoryOf, minutesToFull, modelBase, modelName, nextFrame, NO_FRAMES, NO_TOTALS, oneLine, OUTCOME_WORDS, PANE_CARDS, PALETTES, paneOrderOf, panelRowOf, parentOf, partText, pathIn, recentOf, renameSaid, sealedOf, sessionColorOf, soundFiles, spriteFrames, stampOf, standing, STATE_ORDER, stateOf, sweepOf, targetOf, tasksFrom, tasksInOrder, tasksOfTodos, tint, tokensShort, toolKind, toolsLine, toolsOf, totalsFrom, updateTask, withOnce, withoutFrame, wrapCells } from './format'
 import type { BarGlyphs, EffortLevel, Frames, Motion, Palette, PaneCard, Tone } from './format'
 
 /** The GIF's own pace: 25 frames every 2 seconds. */
@@ -88,12 +88,6 @@ const LOG_FIND_KEY = 'log-find'
  * plugin's is passed over.
  */
 const DATA_FOLDER = 'plugins/data/pane-mod-pane-mod'
-/**
- * The folder of the data folder that holds each session's rows for Claude
- * Code's subagent panel (`<session>.jsonl`), which the plugin's
- * `subagentStatusLine` script reads as they are.
- */
-const PANEL_FOLDER = 'subagents'
 /** What opens a written file with the app the system picks: macOS's, then the freedesktop one. */
 const OPENERS = ['/usr/bin/open', 'xdg-open'] as const
 /** The percents of the context and of the 5h window an alert is raised at, each once until it falls back under. */
@@ -169,7 +163,7 @@ let agentsShown: AgentsShown = 'summary'
 let layout: Layout = 'auto'
 /** Whether the pane is open, and where the surface seated it once it drew it. */
 let paneState: 'closed' | 'open' = 'closed'
-let panePlacement: 'dock' | 'inline' | null = null
+let panePlacement: 'dock' | 'inline' | 'widget' | null = null
 /** Set once the person closes the pane: it opens again only when asked, with `/pane-mod`. */
 let isPaneDismissed = false
 /** What the band draws while the pane is shown: nothing (the pane holds it all), or one summary row. */
@@ -312,9 +306,6 @@ let diffDrawn: { key: string; diff: ReturnType<typeof diffOf> } | null = null
 const inFlight = new Map<string, { tool: string; agentId: string | undefined }>()
 /** Each subagent's tokens as its requests report them: its last request's input, and its output so far. */
 const agentUsage = new Map<string, { input: number; output: number }>()
-/** The rows last written for the subagent panel, and the file they were written to. */
-let panelText = ''
-let panelPath: string | null = null
 
 /**
  * The branch of the repository `cwd` is in, and whether `cwd` is in a linked
@@ -805,39 +796,6 @@ const keptFolder = async ($: Engine): Promise<string | null> => {
 }
 
 /**
- * Writes this session's rows for Claude Code's subagent panel where they
- * changed: the subagents the HUD lists, which the plugin's `subagentStatusLine`
- * script hands the panel as they are. An empty list empties the file, and the
- * panel draws its own rows again; a session with no subagent writes none.
- */
-const writePanel = async ($: Engine, agents: readonly AgentRow[]): Promise<void> => {
-  const text = panelRowsText(agents, new Map([...agentUsage].map(([id, usage]) => [id, usage.input + usage.output])))
-
-  if (text === panelText) return
-  const data = await dataFolder($)
-
-  if (data === null || logSession === undefined) return
-  const path = `${data}/${PANEL_FOLDER}/${logSession}.jsonl`
-
-  // Another session's rows (one /clear left) are let go of first; a new session with none writes none.
-  if (panelPath !== null && panelPath !== path) await dropPanel($)
-  if (text === panelText) return
-  await $.fs.write(path, text)
-  panelText = text
-  panelPath = path
-}
-
-/** Removes the session's rows for the subagent panel, as the session ends. */
-const dropPanel = async ($: Engine): Promise<void> => {
-  if (panelPath === null) return
-  const at = panelPath.lastIndexOf('/')
-
-  await removeKept($, panelPath.slice(0, at), [{ name: panelPath.slice(at + 1), size: 1 }])
-  panelPath = null
-  panelText = ''
-}
-
-/**
  * Writes the session's log as a Markdown file and opens it with the system's
  * app for it: the one program the mod runs, and only on this press.
  */
@@ -980,7 +938,6 @@ const refresh = async ($: Engine, isFull = false): Promise<void> => {
   }
   const fast = await gatherFast($)
 
-  await writePanel($, fast.agents).catch(() => undefined)
   noteLimits($, fast, now)
   dropAlerts(alert => alert.until !== null && alert.until <= now)
   const next: Snapshot = { ...slow, ...fast, mode, style, title: sessionTitle, color: sessionColor }
@@ -1440,7 +1397,7 @@ export const register: Register = (on, options) => {
   }).catch(($, e, next) => next(e))
 
   // Every request of the main thread says the level it goes out with: the engine's own word, over any guess. A
-  // subagent's says its tokens, as its row in the subagent panel counts them: the last input with every output so far.
+  // subagent's says its tokens, as its row in the agent panel counts them: the last input with every output so far.
   on('turn.step', async function* ($, e, next) {
     if (e.agentId === undefined && e.effort !== undefined) effortSeen = { model: e.model, value: e.effort }
     const stepped = yield* next(e)
@@ -1509,8 +1466,6 @@ export const register: Register = (on, options) => {
       closeTally(Math.max(0, Math.round((now - startedAt) / 1000)), 'aborted', undefined, now, (await read($, snap))?.agents ?? [])
       await saveLog($, false).catch(() => undefined)
     }
-    // The subagent panel's rows go with the session that wrote them.
-    await dropPanel($).catch(() => undefined)
 
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -1545,6 +1500,19 @@ export const register: Register = (on, options) => {
     if (shot === null || (await isPaneShown($).catch(() => false))) return next(e)
 
     return next({ ...e, props: { ...e.props, tail: `${SEP}${hintTail(shot)}` } })
+  }).catch(($, e, next) => next(e))
+
+  // A subagent's row in the agent panel under the prompt reads as the band's: its body is the HUD's row of it. A
+  // teammate's row keeps the engine's, as does one the person's own `subagentStatusLine` drew (it comes with its
+  // body) and one the HUD does not list (the subagents off, or ended past the linger).
+  on('ui.render', { component: 'AgentRow' }, async ($, e, next) => {
+    if (e.surface !== 'terminal' || e.props.kind !== 'local_agent' || e.props.body !== undefined) return next(e)
+    const row = (await read($, snap))?.agents.find(agent => agent.id === e.props.id)
+
+    if (row === undefined) return next(e)
+    const usage = agentUsage.get(row.id)
+
+    return next({ ...e, props: { ...e.props, body: panelRowOf(row, usage === undefined ? undefined : usage.input + usage.output) } })
   }).catch(($, e, next) => next(e))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {

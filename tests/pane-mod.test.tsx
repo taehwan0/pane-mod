@@ -3,7 +3,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { MockClock, TestBody } from 'claude-code/testing'
 
 import { agentCounts, askedOf, audioMime, bar, barGlyphOf, colorOf, colorThemeOf, PALETTES, paneOrderOf, modelName, cacheHitOf, cellsOf, clipCells, logWheel, wrapCells, colorSaid, countHooks, dateOf, duration, folderOf, frameAt, framesFor, logFrom, logMatches, logMarkdown, markReached, NO_FRAMES, promptOf, standing, pruneLogs, renameSaid, stampOf, effortGauge, effortGuess, effortTint, effortLevelOf, effortSaid, gitDirOf, headName, isWorktreeDir, mcpServersOf, memoryOf, minutesToFull, nextFrame, oneLine, soundFiles, spriteFrames, stateOf, targetOf, tint, tokensShort, toolKind, toolsOf, until, withoutFrame } from '../hooks/format'
-import { countTool, errorLine, isOwnData, keptFileOf, limitSetting, LOG_CAPS, mcpNameOf, OTHER_TOOLS, panelRowOf, panelRowsText, partText, recentOf, sealedOf, sweepOf, toolsLine, withOnce } from '../hooks/format'
+import { countTool, errorLine, isOwnData, keptFileOf, limitSetting, LOG_CAPS, mcpNameOf, OTHER_TOOLS, panelRowOf, partText, recentOf, sealedOf, sweepOf, toolsLine, withOnce } from '../hooks/format'
 import { clipStart, diffCounts, diffOf, hunksOf, lineDiff, linesOf, pathIn, unifiedOf } from '../hooks/format'
 
 const START = { cwd: '/w/app', surface: 'terminal', isInteractive: true } as const
@@ -450,38 +450,72 @@ test('turned off, the HUD shows no subagents and does not ask for them', { optio
   await band.unmount()
 })
 
-test("the subagent panel's rows are written for the plugin's script: a JSON line for each subagent listed, emptied with none, and gone with the session", async ($, on) => {
-  const ui = paneWorld()
-  let agents = [agent('a1', 'Explore', 'find the login bug', 'running')]
-  const clock = world(on, '/w/app', REPO, ['/w/app/.git'], () => agents, GHOSTTY, [], {}, ui)
-  const rows = `${DATA}/subagents/sess-A.jsonl`
-  const lines = (): unknown[] => (ui.files[rows]?.text ?? '').split('\n').filter(line => line !== '').map(line => JSON.parse(line) as unknown)
-
-  on('session.end', ($, e) => ({ sessionId: e.sessionId }))
-  await $.session.start(START)
-  await clock.advance(2_000)
-  expect(lines()).toEqual([{ id: 'a1', content: 'Explore  find the login bug\u001b[2m · 2s\u001b[22m' }])
-
-  agents = []
-  await clock.advance(2_000)
-  expect(ui.files[rows]?.text).toBe('')
-
-  agents = [agent('a2', 'Plan', 'plan the fix', 'running')]
-  await clock.advance(2_000)
-  expect(lines()).toEqual([{ id: 'a2', content: 'Plan  plan the fix\u001b[2m · 0s\u001b[22m' }])
-
-  await $.session.end({ reason: 'other', sessionId: 'sess-A', resume: { id: 'sess-A' } })
-  expect(ui.files[rows]).toBeUndefined()
-  expect(ui.ran).toContainEqual(['/bin/rm', '-f', '--', rows])
+/** An agent's row as the agent panel asks for it: the agent as the engine holds it, and the row's own props. */
+const panelAsk = (info: AgentInfo, kind: AgentInfo['kind'] = 'local_agent', body?: string) => ({
+  ...info,
+  kind,
+  rowIds: [info.id],
+  isHidden: false,
+  ...(body === undefined ? {} : { body }),
 })
 
-test('with the subagents off, no rows are written for the panel, and it keeps its own', { options: { agents: 'off' } }, async ($, on) => {
-  const ui = paneWorld()
-  const clock = world(on, '/w/app', REPO, ['/w/app/.git'], MIXED, GHOSTTY, [], {}, ui)
+/**
+ * What the engine beneath draws in an agent's row: the body it is handed, written
+ * out as JSON (a Text holds no escapes, which the engine draws itself), or null
+ * for its own columns.
+ */
+const enginePanel = (on: On): void => {
+  on('ui.render', { component: 'AgentRow' }, ($, e) => {
+    const { Text } = $.ui.resolve(e)
 
+    return <Text>{JSON.stringify(e.props.body ?? null)}</Text>
+  })
+}
+
+/** Draws the agent panel's row the ask names, and reads the body it was handed: null where the engine's columns stand. */
+const panelBody = async ($: Parameters<TestBody>[0], ask: ReturnType<typeof panelAsk>, surface = 'terminal'): Promise<string | null> => {
+  const row = await $.ui.mount({ plugin: 'pane-mod', surface, component: 'AgentRow', props: ask } as never)
+  const text = (await row.find({ type: 'Text' }))?.text
+
+  await row.unmount()
+
+  return JSON.parse(text ?? 'null') as string | null
+}
+
+test("a subagent's row in the agent panel reads as the band's; a teammate's, one the person's own status line drew and one the HUD does not list keep the engine's", async ($, on) => {
+  const ui = paneWorld()
+  let agents = [agent('a1', 'Explore', 'find the login bug', 'running'), agent('t1', 'teammate', 'review the fix', 'running')]
+  const clock = world(on, '/w/app', REPO, ['/w/app/.git'], () => agents, GHOSTTY, [], {}, ui)
+
+  enginePanel(on)
+  await $.session.start(START)
+  await clock.advance(2_000)
+
+  const [explore, teammate] = agents as [AgentInfo, AgentInfo]
+
+  expect(await panelBody($, panelAsk(explore))).toBe('Explore  find the login bug\u001b[2m · 2s\u001b[22m')
+  expect(await panelBody($, panelAsk(teammate, 'in_process_teammate'))).toBeNull()
+  expect(await panelBody($, panelAsk(explore, 'local_agent', 'my own row'))).toBe('my own row')
+  expect(await panelBody($, panelAsk(explore), 'vscode')).toBeNull()
+
+  // A subagent the HUD has not listed yet keeps the engine's row until it is.
+  agents = [...agents, agent('a2', 'Plan', 'plan the fix', 'running')]
+  const plan = agents[2] as AgentInfo
+
+  expect(await panelBody($, panelAsk(plan))).toBeNull()
+  await clock.advance(2_000)
+  expect(await panelBody($, panelAsk(plan))).toBe('Plan  plan the fix\u001b[2m · 0s\u001b[22m')
+})
+
+test('with the subagents off, the agent panel keeps its own rows', { options: { agents: 'off' } }, async ($, on) => {
+  const ui = paneWorld()
+  const agents = [agent('a1', 'Explore', 'find the login bug', 'running')]
+  const clock = world(on, '/w/app', REPO, ['/w/app/.git'], () => agents, GHOSTTY, [], {}, ui)
+
+  enginePanel(on)
   await $.session.start(START)
   await clock.advance(4_000)
-  expect(Object.keys(ui.files).filter(path => path.includes('/subagents/'))).toEqual([])
+  expect(await panelBody($, panelAsk(agents[0] as AgentInfo))).toBeNull()
 })
 
 test('a narrow band gives the sprite room to the text', async ($, on) => {
@@ -2469,8 +2503,6 @@ test("a subagent's row for the panel reads as the band's, its figures dim, and w
 
   expect(panelRowOf(row, 8_240)).toBe('Explore  find the bug\u001b[2m · 1m15s · 3 tools · Read · 8.2k tokens\u001b[22m')
   expect(panelRowOf({ ...row, name: 'scout', description: 'x\u001b[31m', tools: 0, tool: null }, undefined)).toBe('scout \u001b[2mExplore\u001b[22m  x [31m\u001b[2m · 1m15s\u001b[22m')
-  expect(panelRowsText([row], new Map([['a1', 10]]))).toBe(`${JSON.stringify({ id: 'a1', content: panelRowOf(row, 10) })}\n`)
-  expect(panelRowsText([], new Map())).toBe('')
 })
 
 test('the helpers count tools within the cap, keep names once, read errors, MCP names and limit settings', () => {

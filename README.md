@@ -79,7 +79,7 @@ pane (오른쪽에 붙을 때, 카드는 둥근 테두리):
 
 ## 요구 사항
 
-- Claude Code 2.1.319 이상이 필요하며, 2.1.322에서 시험했습니다. 서브에이전트 행을 눌러 transcript를 여는 기능(`$.ui.view`)은 2.1.300부터, 플러그인 폴더의 스크립트로 서브에이전트 패널의 행을 그리는 기능은 2.1.319부터 동작합니다.
+- Claude Code 2.1.319 이상이 필요하며, 2.1.332에서 시험했습니다. 서브에이전트 행을 눌러 transcript를 여는 기능(`$.ui.view`)은 2.1.300부터, 서브에이전트 패널의 행을 바꾸는 기능(`AgentRow`)은 2.1.326부터 동작합니다.
 - 스프라이트는 Claude Code가 그림을 그릴 수 있다고 판단한 터미널에서만 보입니다. Claude Code는 kitty graphics protocol의 유니코드 placeholder 방식으로 그림을 그리므로, 이 방식을 지원하는 터미널이어야 합니다. Ghostty와 cmux에서 동작하는 것을 확인했습니다. 공식 문서에 따르면 kitty 0.28 이상에서도 그려집니다.
 - **Orca에서는 현재 버전(1.4.221) 기준으로 스프라이트가 보이지 않습니다.** Orca의 터미널(xterm.js)은 kitty 이미지를 직접 배치하는 방식은 그리지만, 유니코드 placeholder를 지원하지 않고 kitty 그래픽 지원 질의에도 응답하지 않습니다. Claude Code는 이런 터미널에서 그림 대신 `alt`를 그립니다. 이때 pane-mod는 이를 감지해서 스프라이트 자리와 여백을 없애고 글자 정보만 표시합니다.
 - 빌드 단계는 없습니다. Claude Code가 `hooks/register.tsx`를 그대로 읽어서 실행합니다.
@@ -230,11 +230,12 @@ pane의 카드:
 
 ### 서브에이전트 패널의 행
 
-- pane-mod는 플러그인 폴더의 `settings.json`으로 Claude Code의 `subagentStatusLine`을 지정합니다. 그래서 입력창 아래 서브에이전트 패널의 행이 band의 서브에이전트 행과 같은 내용(이름과 흐린 타입, 작업 설명, 경과 시간, 도구 호출 수, 지금 실행 중인 도구, 토큰 수)으로 바뀝니다.
+- Claude Code가 입력창 아래 서브에이전트 패널의 행을 그릴 때(`AgentRow`), pane-mod는 그 행의 내용을 band의 서브에이전트 행과 같은 내용(이름과 흐린 타입, 작업 설명, 경과 시간, 도구 호출 수, 지금 실행 중인 도구, 토큰 수)으로 바꿉니다. 행의 내용(`body`)만 바꾸고, 나머지는 Claude Code가 그리는 그대로 둡니다.
+- 이 기능은 Claude Code 2.1.326 이상에서 동작합니다. 그보다 낮은 버전에서는 패널이 Claude Code의 기본 행을 그리고, HUD의 나머지 부분은 그대로 동작합니다.
 - 토큰 수는 Claude Code의 기본 행과 같은 방식으로 셉니다. 서브에이전트의 마지막 요청이 보낸 입력 토큰(캐시 포함)에 지금까지 받은 출력 토큰을 더한 값입니다. 서브에이전트의 요청을 아직 보지 못했으면 적지 않습니다.
-- mod는 서브에이전트가 목록에 있는 동안 2초마다 행을 확인하고, 내용이 바뀌었으면 데이터 폴더의 `subagents/<세션 ID>.jsonl`에 씁니다. Claude Code는 패널을 새로 그릴 때마다 `scripts/subagent-rows.sh`를 실행해서 그 파일을 읽습니다. 파일은 세션이 끝날 때 지웁니다.
-- Claude Code는 이 행을 일반 서브에이전트(Agent 도구로 띄운 `local_agent` 작업)에만 적용합니다. agent teams의 teammate 행에는 적용하지 않으므로, teammate 행은 Claude Code의 기본 형식으로 그려집니다.
-- 직접 지정한 `subagentStatusLine`이 사용자 설정에 있으면 그 설정이 우선합니다. `agents: off`이면 행을 쓰지 않으므로 패널은 Claude Code의 기본 행을 그립니다. pane-mod가 목록에서 뺀 행(끝나고 30초가 지난 서브에이전트 등)도 기본 행으로 그려집니다.
+- 행의 내용은 HUD가 2초마다 값을 모을 때 함께 바뀝니다. 파일을 쓰거나 스크립트를 실행하지 않습니다.
+- 이 행은 일반 서브에이전트(Agent 도구로 띄운 `local_agent` 작업)에만 적용합니다. agent teams의 teammate 행은 Claude Code의 기본 형식으로 그려집니다. 터미널에서만 행을 바꾸며, VS Code의 Focus view 같은 다른 화면의 행은 바꾸지 않습니다.
+- 사용자 설정에 직접 지정한 `subagentStatusLine`이 있으면 그 설정이 그린 행을 그대로 둡니다. `agents: off`이면 행을 바꾸지 않으므로 패널은 Claude Code의 기본 행을 그립니다. pane-mod가 목록에서 뺀 행(끝나고 30초가 지난 서브에이전트 등)도 기본 행으로 그려집니다.
 
 ### 로그 스크롤
 
@@ -424,12 +425,12 @@ pane이 붙는 쪽(오른쪽)은 Claude Code가 정합니다. mod가 왼쪽을 �
 
 ## 이 mod가 컴퓨터에서 하는 일
 
-- 네트워크 요청은 없습니다(`$.http`를 호출하지 않습니다). mod가 외부 프로그램을 실행하는 경우는 세 가지뿐입니다. log의 `f: open file`을 누르면 로그 Markdown 파일을 엽니다(`$.process.run(['/usr/bin/open', 로그 파일])`, 없으면 `xdg-open`). 로그를 저장할 때 보관 한도를 넘은 로그 파일이 있으면 `/bin/rm -f -- <파일들>`로 지웁니다. 서브에이전트 패널의 행 파일을 썼던 세션이 끝나면 그 파일을 같은 명령으로 지웁니다. 지우는 대상은 데이터 폴더의 `sessions/`에 있는 로그 파일과 `subagents/`에 있는 행 파일뿐입니다. `claude plugin validate .`의 `calls:` 목록에서 `$.process.run (via openLogFile, removeKept)`으로 확인할 수 있습니다.
-- 플러그인 폴더의 `settings.json`은 Claude Code의 `subagentStatusLine`을 지정합니다. 그래서 Claude Code는 서브에이전트 패널을 새로 그릴 때마다 `sh scripts/subagent-rows.sh`를 실행합니다. 이 스크립트는 표준 입력에서 세션 ID만 읽고, 데이터 폴더의 `subagents/<세션 ID>.jsonl`이 있으면 그 내용을 그대로 출력합니다. Claude Code가 알려 준 플러그인 데이터 폴더에 이 파일이 없으면 mod가 기본으로 쓰는 `~/.claude/plugins/data/pane-mod-pane-mod`에서 찾습니다. `--plugin-dir`로 띄운 작업 사본은 Claude Code가 `pane-mod-inline`이라는 폴더를 알려 주지만, mod는 기본 폴더에 쓰기 때문입니다. 다른 파일을 읽거나 쓰지 않습니다.
+- 네트워크 요청은 없습니다(`$.http`를 호출하지 않습니다). mod가 외부 프로그램을 실행하는 경우는 두 가지뿐입니다. log의 `f: open file`을 누르면 로그 Markdown 파일을 엽니다(`$.process.run(['/usr/bin/open', 로그 파일])`, 없으면 `xdg-open`). 로그를 저장할 때 보관 한도를 넘은 로그 파일이 있으면 `/bin/rm -f -- <파일들>`로 지웁니다. 지우는 대상은 데이터 폴더의 `sessions/`에 있는 로그 파일뿐입니다. `claude plugin validate .`의 `calls:` 목록에서 `$.process.run (via openLogFile, removeKept)`으로 확인할 수 있습니다.
+- 서브에이전트 패널의 행은 Claude Code가 그 행을 그릴 때 mod가 행의 글자만 넘겨서 바꿉니다(`AgentRow`). 이를 위해 스크립트를 실행하거나 파일을 쓰지 않습니다. 1.2.0까지는 플러그인 폴더의 `settings.json`과 `scripts/subagent-rows.sh`로 같은 일을 했으며, 1.2.1에서 둘 다 없앴습니다.
 - 서브에이전트의 행을 누르면 그 서브에이전트의 transcript를 메인 화면에 띄웁니다(`$.ui.view`). 누르지 않으면 화면을 바꾸지 않습니다.
 - 슬래시 명령의 출력 행(`session.append`의 `door: 'command'`)을 읽지만, `/effort`의 레벨 문구, `/rename`의 이름 문구, `/color`의 색 문구만 찾고 다른 내용은 쓰지 않습니다.
 - 승인 창 아래 한 줄과 작업 로그를 위해 설정 훅 이벤트(`PermissionRequest`, `Notification`, `PostToolUse`, `PostToolUseFailure`, `PermissionDenied`)를 받지만, 결정을 바꾸지 않고 그대로 넘깁니다.
-- 파일 읽기는 `.git` 경로 탐색과 `HEAD` 읽기, 스프라이트·소리 폴더의 파일 목록 읽기(`$.fs.list`), `png` 소스를 쓸 때의 스프라이트 PNG 읽기, `soundDir`로 지정한 폴더의 소리 파일 읽기, 보관한 로그 파일과 그 폴더의 목록 읽기, Edit·Write 도구가 고친 파일 읽기(changes 카드의 줄 수와 diff를 위해 읽으며, 내용은 메모리에만 둡니다)뿐입니다. 파일 쓰기는 턴이 끝날 때마다(그리고 턴이 진행되는 동안 세션이 끝날 때) 세션의 로그 파일을 쓰는 것, 서브에이전트가 목록에 있는 동안 서브에이전트 패널의 행 파일(`subagents/<세션 ID>.jsonl`, 서브에이전트의 이름·타입·작업 설명·경과 시간·도구 호출 수·실행 중인 도구·토큰 수)을 쓰는 것, `f: open file`을 누를 때 로그 Markdown 파일을 쓰는 것, `rm`을 실행할 수 없을 때 지울 파일을 비우는 것뿐입니다.
+- 파일 읽기는 `.git` 경로 탐색과 `HEAD` 읽기, 스프라이트·소리 폴더의 파일 목록 읽기(`$.fs.list`), `png` 소스를 쓸 때의 스프라이트 PNG 읽기, `soundDir`로 지정한 폴더의 소리 파일 읽기, 보관한 로그 파일과 그 폴더의 목록 읽기, Edit·Write 도구가 고친 파일 읽기(changes 카드의 줄 수와 diff를 위해 읽으며, 내용은 메모리에만 둡니다)뿐입니다. 파일 쓰기는 턴이 끝날 때마다(그리고 턴이 진행되는 동안 세션이 끝날 때) 세션의 로그 파일을 쓰는 것, `f: open file`을 누를 때 로그 Markdown 파일을 쓰는 것, `rm`을 실행할 수 없을 때 지울 파일을 비우는 것뿐입니다.
 - 작업 로그를 플러그인 데이터 폴더의 `sessions/`에 세션별 JSON 파일로 저장합니다(위 "로그 보관" 참고). 여기에는 **각 턴의 프롬프트(태그를 뺀 최대 300자)**, **수정한 파일 이름과 실행한 명령의 첫 줄**, **실패한 도구 호출의 오류 메시지 첫 줄(최대 100자)**, **승인 창이 열리거나 거부된 호출의 대상(파일 이름, 명령 앞부분 등)**, 도구별 호출 수, skill과 MCP 도구의 이름, 서브에이전트의 종류와 작업 설명, 시각, 소요 시간, 도구 사용 수, 출력 토큰, 캐시 적중률, 세션 색, 작업 목록, 토큰 합계가 들어갑니다. 외부로 보내지는 않습니다.
 - 로그 상세의 `copy prompt`를 누르면 그 프롬프트를 클립보드에 씁니다(`$.ui.copy`). 누르지 않으면 클립보드를 건드리지 않습니다.
 - Ghostty와 kitty에서는 터미널이 스프라이트 PNG를 직접 읽습니다(`Image`의 `file` 소스). 이미지 데이터가 엔진을 거치지 않습니다.
@@ -446,8 +447,6 @@ pane이 붙는 쪽(오른쪽)은 Claude Code가 정합니다. mod가 왼쪽을 �
 | `hooks/hooks.json` | hooks module 경로(`./register.tsx`) |
 | `hooks/register.tsx` | 데이터 수집, asset 폴더 탐색, 스프라이트 동작 전환, 소리, 알림, band와 pane 렌더링 |
 | `hooks/format.ts` | 게이지, 색상, 시간 표기, git HEAD 해석, 프레임·소리 파일 목록, 줄 단위 diff, 서브에이전트 패널의 행 같은 순수 함수 |
-| `settings.json` | 플러그인이 켜져 있는 동안 적용되는 설정. Claude Code의 `subagentStatusLine`을 `scripts/subagent-rows.sh`로 지정합니다. |
-| `scripts/subagent-rows.sh` | Claude Code가 서브에이전트 패널을 그릴 때 실행하는 스크립트. mod가 데이터 폴더에 써 둔 이 세션의 행을 출력합니다. |
 | `types/index.d.ts` | 공유 타입과 `$.state` 계약(`snap`, `frame`, `logOffset`, `logOpen`, `logQuery`, `diffOpen`) |
 | `tests/pane-mod.test.tsx` | 화면 구성, 서브에이전트 목록, 스프라이트 전환, asset이 없을 때의 동작 테스트 |
 | `assets/{idle,working,complete}/` | 선택 사항인 스프라이트 프레임 폴더(git 제외, 저장소에는 없음). 보통은 `spriteDir`로 다른 폴더를 지정합니다. |
