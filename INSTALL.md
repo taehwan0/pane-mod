@@ -6,7 +6,7 @@
 
 | 항목 | 확인 방법 | 조건 |
 |---|---|---|
-| Claude Code | `claude --version` | 2.1.319 이상이 필요하며, 2.1.322에서 시험했습니다. 버전이 낮으면 `claude update`로 올립니다. `claude` 명령이 없으면 설치를 멈추고 <https://claude.com/claude-code> 안내를 따릅니다. |
+| Claude Code | `claude --version` | 2.1.319 이상이 필요하며, 2.1.332에서 시험했습니다. 서브에이전트 패널의 행을 바꾸는 기능은 2.1.326부터 동작합니다. 버전이 낮으면 `claude update`로 올립니다. `claude` 명령이 없으면 설치를 멈추고 <https://claude.com/claude-code> 안내를 따릅니다. |
 | 터미널 | 사용 중인 터미널 확인 | 스프라이트는 kitty graphics protocol의 유니코드 placeholder 방식을 지원하는 터미널에서만 그림으로 보입니다. Ghostty와 cmux에서 확인했고, 공식 문서에 따르면 kitty 0.28 이상에서도 그려집니다. **Orca에서는 현재 버전(1.4.221) 기준으로 보이지 않습니다**(7장 참고). 그림을 그릴 수 없는 터미널에서는 pane-mod가 스프라이트 자리를 스스로 없애고 글자 정보만 표시합니다. |
 | 기존 statusLine | `~/.claude/settings.json`의 `statusLine` | pane-mod는 statusLine을 대체하려고 만들었습니다. 두 가지를 함께 쓸지 정합니다. |
 | 스프라이트와 소리 파일 | 직접 준비한 폴더 | 저장소에는 이 파일들이 들어 있지 않습니다. 파일이 없어도 설치와 실행에는 문제가 없으며, 스프라이트와 소리만 생략됩니다. 직접 준비한 폴더가 있다면 2장의 `spriteDir`, `soundDir`에 그 경로를 지정합니다. |
@@ -141,7 +141,7 @@ claude --plugin-dir ~/work/pane-mod --settings ~/.config/pane-mod/dev-settings.j
 
    ```
    ❯ pane-mod@pane-mod
-     Version: 1.2.0
+     Version: 1.2.1
      Scope: user
      Status: ✔ enabled
    ```
@@ -178,7 +178,8 @@ pane-mod로 statusLine을 대체하려면 `~/.claude/settings.json`에서 `statu
 | Orca에서 스프라이트가 안 보임 | Orca 쪽 제약이라 지금은 해결할 수 없습니다. Orca 1.4.221의 터미널(xterm.js)에서 확인한 결과, kitty 이미지를 직접 배치하는 방식(`a=T`)은 그리지만 ① Claude Code가 보내는 kitty 그래픽 지원 질의에 응답하지 않고 ② Claude Code가 그림을 그리는 유니코드 placeholder 방식(`U=1`, `U+10EEEE`)을 지원하지 않습니다(□로 표시됨). pane-mod는 이 경우 스프라이트를 숨기고 글자 HUD만 표시합니다. Orca가 두 기능을 지원하면 설정 변경 없이 스프라이트가 나타납니다. |
 | HUD가 두 개이거나 겹쳐 보임 | 같은 band에 그리는 다른 mod(개발용 mod 포함)가 함께 로드된 경우입니다. 하나만 남깁니다. |
 | 서브에이전트가 두 번 보임 | 입력창 아래 서브에이전트 패널은 Claude Code가 그리는 목록이고, pane-mod는 그 행의 내용만 바꿉니다. HUD 쪽을 `agents=summary`로 바꾸거나, 패널의 행도 기본 형식으로 되돌리려면 `agents=off`로 바꿉니다. |
-| 서브에이전트 패널의 행이 pane-mod의 형식으로 바뀌지 않음 | agent teams의 teammate 행은 Claude Code가 이 설정을 적용하지 않으므로 기본 형식으로 남습니다. 일반 서브에이전트의 행이 바뀌지 않으면 Claude Code가 2.1.319 이상인지, `agents`가 `off`가 아닌지, 사용자 설정(`~/.claude/settings.json` 등)에 `subagentStatusLine`이 따로 있지 않은지 확인합니다. 사용자 설정의 값이 플러그인의 값보다 우선합니다. 플러그인의 데이터 폴더가 아직 없으면 Claude Code가 이 스크립트를 실행하지 않습니다. pane-mod가 로그나 행을 처음 쓸 때 이 폴더가 생기므로, 잠시 뒤에 다시 확인합니다. |
+| 서브에이전트 패널의 행이 pane-mod의 형식으로 바뀌지 않음 | agent teams의 teammate 행은 pane-mod가 바꾸지 않으므로 기본 형식으로 남습니다. 일반 서브에이전트의 행이 바뀌지 않으면 Claude Code가 2.1.326 이상인지, `agents`가 `off`가 아닌지, 사용자 설정(`~/.claude/settings.json` 등)에 `subagentStatusLine`이 따로 있지 않은지 확인합니다. 사용자 설정에 `subagentStatusLine`이 있으면 pane-mod는 그 설정이 그린 행을 그대로 둡니다. 막 시작한 서브에이전트는 HUD가 다음에 값을 모을 때(2초 이내)까지 기본 행으로 보입니다. |
+| `subagentStatusLine is deprecated in favor of mods` 경고가 보임 | pane-mod 1.2.0은 플러그인의 `settings.json`으로 서브에이전트 패널의 행을 그렸고, 최근의 Claude Code(2.1.332에서 확인)는 이 방식에 경고를 표시합니다. 1.2.1 이상으로 업데이트하면 경고가 사라집니다(6장). 경고에 `Plugin "pane-mod"`가 붙어 있지 않다면, 사용자 설정에 있는 `subagentStatusLine`에 대한 경고입니다. |
 
 ### 터미널이 kitty 그래픽을 그리는지 확인하는 명령
 
@@ -193,7 +194,7 @@ python3 -c "import base64,sys;d=base64.b64encode(open('$HOME/sprite.png','rb').r
 AI에게 "설치해 줘"라고 맡길 때 AI가 지켜야 할 규칙입니다. 단계별 절차는 [AGENTS.md](AGENTS.md)의 "설치를 요청받았을 때"에 있습니다.
 
 1. **요청받았을 때만 설치합니다.** 이 문서를 읽었다는 사실만으로 설치하지 않습니다.
-2. **무엇을 설치하는지 먼저 한 줄로 알립니다.** 예: "pane-mod(v1.2.0)를 user 범위로 설치합니다. 오른쪽 pane(화면이 pane을 붙일 수 없으면 입력창 위)에 HUD가 생기고, 스프라이트 폴더를 지정하면 스프라이트가 표시됩니다."
+2. **무엇을 설치하는지 먼저 한 줄로 알립니다.** 예: "pane-mod(v1.2.1)를 user 범위로 설치합니다. 오른쪽 pane(화면이 pane을 붙일 수 없으면 입력창 위)에 HUD가 생기고, 스프라이트 폴더를 지정하면 스프라이트가 표시됩니다."
 3. **1장의 확인 항목을 점검합니다.** `claude` 명령이 없으면 멈추고, Claude Code를 대신 설치하지 않습니다.
 4. **2장의 설정을 세 묶음으로 나눠 사용자에게 묻습니다.** 노출할 항목(2-1), 스프라이트와 소리, 직접 준비한 폴더(2-2), 알림(2-3)을 기본값과 함께 보여 주고, 바꿀 항목만 답받습니다. `agents`(`summary` / `list` / `off`)와 노출할 섹션은 반드시 묻습니다. 사용자가 답하지 않은 항목은 기본값을 씁니다.
 5. **방법 B의 셸 명령으로 설치하고, 고른 값을 `--config`로 넘깁니다.** `/plugin …`과 `/plugin configure …`는 사람이 입력창에 입력하는 명령이므로 AI가 도구로 실행할 수 없습니다. 필요하면 사용자에게 입력해 달라고 요청합니다.
