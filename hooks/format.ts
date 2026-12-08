@@ -1,4 +1,4 @@
-import type { AgentRow, AgentState, Alert, AlertKind, Limit, LogAgent, LogCall, LogEntry, LogError, Memory, Recent, SessionColor, Snapshot, TaskItem, Totals } from '../types'
+import type { AgentRow, AgentState, Alert, AlertKind, Limit, LogAgent, LogCall, LogEntry, LogError, Memory, PromptCache, Recent, SessionColor, Snapshot, TaskItem, Totals } from '../types'
 
 /** The sprite's three motions: working through a turn, idle between turns, and the cheer that follows a finished turn. */
 export type Motion = 'working' | 'idle' | 'complete'
@@ -567,6 +567,48 @@ export const cacheHitOf = (usage: { input_tokens: number; cache_read_input_token
   return total === 0 ? null : Math.round((usage.cache_read_input_tokens / total) * 100)
 }
 
+/**
+ * The compaction window a `/context` breakdown measures against, where one
+ * smaller than the model's limit is set (`autocompactSource` names who set it);
+ * null where the window is the model's own (`auto`) or the breakdown does not say.
+ */
+export const compactWindowOf = (breakdown: { rawMaxTokens?: number; autocompactSource?: string }): number | null =>
+  breakdown.autocompactSource === undefined || breakdown.autocompactSource === 'auto' || typeof breakdown.rawMaxTokens !== 'number' || breakdown.rawMaxTokens <= 0
+    ? null
+    : breakdown.rawMaxTokens
+
+/**
+ * The context's fill as `/context` measures it: against the compaction window
+ * where one smaller than the model's is set, else as the engine gives it, over
+ * the model's window. A compaction window no smaller than the model's (read
+ * before a switch to a smaller model) counts as none. Nulls where there is no reading.
+ */
+export const contextOf = (
+  usage: { tokens?: number; window: number; percent?: number } | undefined,
+  compact: number | null,
+): { percent: number | null; tokens: number | null; window: number | null } => {
+  if (usage === undefined) return { percent: null, tokens: null, window: null }
+  const tokens = usage.tokens ?? null
+
+  if (compact === null || compact >= usage.window) return { percent: usage.percent ?? null, tokens, window: usage.window }
+
+  return { percent: tokens === null ? null : Math.round((tokens / compact) * 100), tokens, window: compact }
+}
+
+/**
+ * The prompt cache as the HUD keeps it: warm with the whole minutes it has left
+ * (rounded up), or cold once it has expired; null where the engine has none yet.
+ */
+export const cacheOf = (cache: { isWarm: boolean; expiresAt?: number } | undefined, now: number): PromptCache | null => {
+  if (cache === undefined) return null
+  const left = cache.expiresAt === undefined ? 0 : cache.expiresAt - now
+
+  return cache.isWarm && left > 0 ? { isWarm: true, minutesLeft: Math.ceil(left / 60_000) } : { isWarm: false, minutesLeft: null }
+}
+
+/** The prompt cache in a word or two: `warm 4m`, or `cold`. */
+export const cacheWords = (cache: PromptCache): string => (cache.isWarm && cache.minutesLeft !== null ? `warm ${cache.minutesLeft}m` : 'cold')
+
 const OUTCOMES = new Set(['answer', 'aborted', 'refusal', 'error'])
 
 /**
@@ -922,7 +964,8 @@ export const logMatches = (entry: LogEntry, query: string): boolean => {
  * The HUD in one line, as the hint under the prompt carries it where neither
  * the band nor the pane draws: the context's fill and the 5h window first,
  * then the model and its effort, the tasks done of all, the subagents
- * running, and the tool the main thread runs now.
+ * running, what the session waits on the person for, and the tool the main
+ * thread runs now.
  */
 export const hintTail = (shot: Snapshot): string => {
   const five = shot.limits.find(limit => limit.kind === 'five_hour')
@@ -936,6 +979,7 @@ export const hintTail = (shot: Snapshot): string => {
     `${modelName(shot.model)}${effort === null ? '' : ` ${effort}`}`,
     shot.tasks.length > 0 ? `tasks ${done}/${shot.tasks.length}` : '',
     running > 0 ? `subagents ${running}` : '',
+    shot.waiting === null ? '' : `waiting: ${shot.waiting}`,
     shot.activity === null ? '' : shot.activity.tool,
   ]
     .filter(part => part !== '')

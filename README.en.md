@@ -30,7 +30,7 @@ echo '{"spriteDir":"/Users/me/.config/pane-mod/my-character","soundDir":"/Users/
 ```
 
 - `/pane-mod` opens the pane; `/pane-mod auto|band|pane|hint` changes the layout for the session.
-- Needs Claude Code 2.1.319 or later. Sprites were seen in Ghostty and cmux; Orca (1.4.221) does not draw them.
+- Needs Claude Code 2.1.337 or later. Sprites were seen in Ghostty and cmux; Orca (1.4.221) does not draw them.
 - The character in the demo is only an example (see "License").
 - The Korean [README.md](README.md) is the primary, complete reference; this English edition covers the same features more briefly.
 
@@ -47,7 +47,7 @@ Band (above the prompt, when no pane is shown):
 ```
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━  (#F7D02C)
   [sprite]  my-app(refactor/search)
-  [ 10×5 ]   Opus 5.5  ▰▰▰▰▱ xhigh · $1.50                         (the model on an inverse badge)
+  [ 10×5 ]   Opus 5.5  ▰▰▰▰▱ xhigh · $1.50 · cache warm 4m          (the model on an inverse badge)
   [      ]  ctx ▰▰▰▰▱▱▱▱▱▱ 42% · 5h ▰▰▰▰▰▰▰▱▱▱ 70% ↻2h05m · 7d ▰▱▱▱▱▱▱▱▱▱ 12% ↻3d0h
   [      ]  context 3 md (Project 2 · User 1) · hooks 3 · tools 2 · MCP 3/2srv · skills 12 · cmds 30
   [      ]  mode auto ·  ● WORKING  1m08s  ▶ Bash git status · turns 12 · style explanatory
@@ -72,14 +72,14 @@ Pane (docked on the right, cards in rounded borders):
 │     ≈ 2h05m to the 5h limit                      │   ← at this pace, until the 5h limit
 │ 7d  ▰▰▰▱▱▱▱▱▱▱ 26%  ↻ 3d5h                       │
 │ $16.28                                           │
-│ 37.2M in · 182k out · cache 99%                  │
+│ 37.2M in · 182k out · cache 99% · warm 4m        │   ← until the prompt cache expires
 ╰──────────────────────────────────────────────────╯
   then the tasks, subagents, context, recent, changes and log cards (in paneOrder; each only with something to show and its setting on)
 ```
 
 ## Requirements
 
-- Needs Claude Code 2.1.319 or later; tested on 2.1.332. Opening a subagent's transcript from its row (`$.ui.view`) needs 2.1.300, and the subagent panel's rows (`AgentRow`) need 2.1.326.
+- Needs Claude Code 2.1.337 or later; tested on 2.1.339. The permission mode shown as it changes, the waiting badge (` ◐ WAITING `), the prompt cache and removing log files (`$.fs.remove`) need 2.1.333, and a diff that scrolls under its card (`overflowY`) needs 2.1.337.
 - The sprite shows only where Claude Code can draw pictures: terminals that support Unicode placeholders of the kitty graphics protocol. Tested in Ghostty and cmux; the official docs say kitty 0.28 and later draws it too.
 - **Orca draws no sprite as of its current version (1.4.221).** Its terminal (xterm.js) neither answers the kitty graphics query nor supports Unicode placeholders, so Claude Code draws the `alt` text instead. pane-mod notices this and gives the sprite's room to the text.
 - No build step: Claude Code reads `hooks/register.tsx` as it is.
@@ -113,11 +113,11 @@ Choose them as you install (INSTALL.md, chapter 2), and change them afterwards a
 | `sound` | `true` | Plays a random clip from `<sound folder>/<state>/` as the state changes: `working` (a model turn starts), `idle` (it ends); a new clip stops the one still playing. macOS plays it with `afplay`; other systems play nothing. |
 | `agents` | `summary` | Subagents: `summary` one line of counts, `list` one line each, `off` none. |
 | `showSession` | `true` | The session rows of the pane's first card (project, branch, mode, turns, style) and the band's first row. |
-| `showNow` | `true` | The status rows (the working badge and time, the tool running now). |
+| `showNow` | `true` | The status rows (the working badge and time, or the waiting badge, and the tool running now). |
 | `showTasks` | `true` | The tasks card (Claude's task list). |
-| `showModel` | `true` | The model and its effort gauge (and the cost while totals are off). |
+| `showModel` | `true` | The model and its effort gauge (and the cost while totals are off); in the band, with the cost and the prompt cache. |
 | `showUsage` | `true` | The context, 5h (with the pace) and 7d gauges. |
-| `showTotals` | `true` | The session's cost, its input and output tokens and the cache's share. |
+| `showTotals` | `true` | The session's cost, its input and output tokens, the cache's share, and whether the prompt cache is warm and for how long. |
 | `showContext` | `false` | The context card (md files, hooks, tools, MCP, skills, commands); off by default as it seldom changes. |
 | `showRecent` | `true` | The recent card: the skills and MCP tools used lately. |
 | `showChanges` | `true` | The changes card: the files the latest turn that changed any changed with Edit or Write, with the lines added and removed. A file's row opens its diff over the whole pane. |
@@ -182,7 +182,7 @@ echo '{"showContext":"true","agents":"list"}' | claude plugin configure pane-mod
 ### The hint layout (`layout: hint`)
 
 - No band and no pane: the HUD is one dim line after the hint under the prompt (`? for shortcuts`, `esc to interrupt`), for when you want the figures and no room taken. For example: `? for shortcuts · ctx 42% · 5h 70% · Opus 5.5 xhigh · tasks 2/5 · subagents 1 · Bash`.
-- In that order: the context's fill, the 5h window, the model and effort, Claude's tasks (done of all), the subagents running, the tool the main thread runs now. Parts with no value are left out, and Claude Code cuts the line at the terminal's edge.
+- In that order: the context's fill, the 5h window, the model and effort, Claude's tasks (done of all), the subagents running, what the session waits on you for (`waiting: permission prompt`), the tool the main thread runs now. Parts with no value are left out, and Claude Code cuts the line at the terminal's edge.
 - `/pane-mod` still opens the pane, which holds the HUD while it is shown.
 - With no band there is no sprite; the motion sounds and the line under approval dialogs work as in the other layouts. The line shows in the terminal only.
 
@@ -193,13 +193,13 @@ echo '{"showContext":"true","agents":"list"}' | claude plugin configure pane-mod
 - **Detail**: the `▸` before a line opens what it did in full: the prompt (up to 300 characters), edited files, commands, calls by tool, skills, MCP tools, subagents (each with how and when it ended), failed calls, approvals asked and calls denied. `c: copy prompt` copies the prompt.
 - **Open as a file**: `f: open file` writes the session's log as Markdown to `~/.claude/plugins/data/pane-mod-pane-mod/logs/<session id>.md` and opens it with the system's app (`open`, else `xdg-open`).
 - **Where it is kept**: one JSON file per session id in `~/.claude/plugins/data/pane-mod-pane-mod/sessions/` (under `CLAUDE_CONFIG_DIR` where that is set), written as each turn ends, with the session's color, Claude's tasks and the token totals. A session that ends while a turn runs (its terminal closed, its process signalled) keeps that turn as a stopped line. `claude -c` and `--resume` find the session's log again. `CLAUDE_PLUGIN_DATA` is followed only where it names a folder whose name begins `pane-mod-`: a Claude Code started from Claude Code's Bash tool can carry another plugin's.
-- **Limits**: `logTurns`, `logSessions` and `logDays` apply as each log is saved; a file past them is removed with `/bin/rm` (or emptied where no process can run, as in the desktop app, and removed later). As Claude Code reads and writes at most 4 MiB a file, past 200 lines the oldest are sealed 200 to a file (`<id>.1.json`, `<id>.2.json`, …), never written again. Each line's fields are capped in count and length (about 17 KiB at worst, about 0.6 KiB for a usual line).
+- **Limits**: `logTurns`, `logSessions` and `logDays` apply as each log is saved; a file past them is removed with `$.fs.remove`, which runs no program and so works in the desktop app too (a file that cannot be removed, as where a hook or a rule refuses it, is emptied and removed later). As Claude Code reads and writes at most 4 MiB a file, past 200 lines the oldest are sealed 200 to a file (`<id>.1.json`, `<id>.2.json`, …), never written again. Each line's fields are capped in count and length (about 17 KiB at worst, about 0.6 KiB for a usual line).
 - Uninstalling the plugin clears its data folder, the logs with it; copy the folder first to keep them.
 
 ## Changes and diffs
 
 - **The changes card** lists the files Claude changed with Edit or Write in the latest turn that changed any (subagents' included), in the order first changed, up to eight: each path from the working directory, with the lines added (green `+N`) and removed (red `-N`) since that turn began. A turn that changes nothing leaves the list as it is, the next turn to change a file starts it over, and a file changed back to how it was drops out.
-- **A row opens the file's diff** over the whole pane (so do `1` to `9` while the pane has the keyboard), drawn by Claude Code's `Code` element (`format: 'diff'`) with line numbers, `+`/`-` marks, colors, and syntax highlighting by the file's extension. Its changes show with three lines around each; `w: whole file` shows the whole file with the changed lines marked, and `w: changes only` goes back. `p: prev` and `n: next` move between the files, `b: ◀ back` returns to the cards (Esc closes the pane). The wheel scrolls the pane.
+- **A row opens the file's diff** over the whole pane (so do `1` to `9` while the pane has the keyboard), drawn by Claude Code's `Code` element (`format: 'diff'`) with line numbers, `+`/`-` marks, colors, and syntax highlighting by the file's extension. Its changes show with three lines around each; `w: whole file` shows the whole file with the changed lines marked, and `w: changes only` goes back. `p: prev` and `n: next` move between the files, `b: ◀ back` returns to the cards (Esc closes the pane). In the terminal the diff alone scrolls, under the card naming the file and its buttons (`Box`'s `overflowY: 'scroll'`); other surfaces scroll the whole pane. The wheel never pages the log there.
 - **What it compares**: the file before the turn first changed it (the tool's `originalFile`, empty for a file a Write created) with the file read back after its last change, so many edits of one file make one diff. Files changed through Bash (`sed`, formatters, `git checkout`) are not seen.
 - **Limits**: the texts stay in memory only, so a reload or `/clear` empties the list, and turns of past sessions have no diff. A file over 512 KiB is listed with `?` and no diff. One diff draws up to 80,000 characters; a whole file longer than that shows its changes.
 
@@ -270,23 +270,30 @@ The demo at the top is a character's idle (between turns) and working (a model t
 | Row | What | Engine API |
 |---|---|---|
 | 1 | Project (branch, `⎇` in a linked worktree) | `$.session.cwd()`, `.git/HEAD` (`$.fs`) |
-| 2 | Model (display name on a badge), effort (five-step gauge), session cost | `$.session.model()`, `turn.step`'s `effort`, `/effort`'s output, the settings' `modelSettings`·`effortLevel`, `usage().cost` |
-| 3 | Context %, 5h and weekly limits and their resets | `usage().context`, `usage().rateLimits` |
+| 2 | Model (display name on a badge), effort (five-step gauge), session cost, prompt cache | `$.session.model()`, `turn.step`'s `effort`, `/effort`'s output, the settings' `modelSettings`·`effortLevel`, `usage().cost`, `usage().promptCache` |
+| 3 | Context %, 5h and weekly limits and their resets | `usage().context`, `usage({ breakdown: 'summary' })`'s `rawMaxTokens`·`autocompactSource`, `usage().rateLimits` |
 | 4 | md files (by source), hooks, tools, MCP (servers), skills, slash commands | `usage({ breakdown: 'summary' })`, `$.settings.read()`, `$.tool.list()` |
-| 5 | Permission mode, working badge and time, the tool running now, turns, output style | `classic.UserPromptSubmit`, `AbovePrompt.isWorking`, `$.session.turns()`, `prompt.compose` |
+| 5 | Permission mode, working badge and time (or the waiting badge and on what), the tool running now, turns, output style | `$.state`'s `engine`·`mode` and its `state.set`, `classic.UserPromptSubmit`, `session.state`, `AbovePrompt.isWorking`, `$.session.turns()`, `prompt.compose` |
 | 6~ | Subagents (counts, or one per line; an ended one counts for 30 s) | `$.agent.list()`, `tool.call`'s `agentId` |
 
 Usage, turns and subagents are read every 2 seconds; branch, hooks, tools and md files every 15, and once more as a main turn ends. Gauges are green below 60%, yellow below 90% and red from 90%. There is no session clock and no cost per hour (it falls while a session sits idle), and no plan name (the engine does not give it).
 
+- **The permission mode** is Claude Code's own value, read as the session starts and redrawn as it changes (shift+tab and the like). Where Claude Code serves no such value it changes as a prompt is sent, and reads `mode --` before the first.
+- **The context's fill** is measured as `/context` measures it: against the compaction window where one smaller than the model's is set (the `CLAUDE_CODE_AUTO_COMPACT_WINDOW` variable, the settings, the account), else against the model's window. Up to 1.2.1 it was always the model's, so a session with a smaller compaction window read lower than it was. The compaction window is read every 15 seconds.
+- **The prompt cache** shows the minutes until it expires, rounded up (`warm 4m`): each request that reads it moves that on, and the first request after it expired (`cold`) writes the prompt to the cache again.
+- **Waiting**: while the session waits on you (an approval, a question, a dialog), Claude Code's `session.state` says so, and the ` ● WORKING ` badge gives way to ` ◐ WAITING ` and on what, in Claude Code's words (`permission prompt`, `input needed`). The sprite and the sounds do not change.
+
 ## What this mod does on your computer
 
 - **No network requests** (`$.http` is never called).
-- **Two external programs, only**: `f: open file` opens the log's Markdown file (`/usr/bin/open`, else `xdg-open`); saving a log removes the log files past the limits with `/bin/rm -f -- <files>`: only files in the data folder's `sessions/`. `claude plugin validate .` lists them as `$.process.run (via openLogFile, removeKept)`.
+- **One external program, only**: `f: open file` opens the log's Markdown file (`/usr/bin/open`, else `xdg-open`). `claude plugin validate .` lists it as `$.process.run (via openLogFile)`.
+- **Files removed**: saving a log removes the log files past the limits with `$.fs.remove`: only files in the data folder's `sessions/` (`$.fs.remove (via removeKept)`). Up to 1.2.1 this ran `/bin/rm`.
+- **Claude Code's own values**: the permission mode (`$.state`'s `engine`·`mode`, listed as `engine.mode` under `state reads:`); none of the other `engine` values (permission rules, MCP servers, plugins, terminal focus).
 - **The subagent panel's rows**: the mod hands Claude Code each row's text as it draws the row (`AgentRow`); it runs no script and writes no file for them. Up to 1.2.0 the plugin's `settings.json` and `scripts/subagent-rows.sh` did this; 1.2.1 removed both.
 - **The main view**: pressing a subagent's row shows its transcript in the main view (`$.ui.view`); nothing else changes the view.
 - **Slash command rows**: it reads command output rows (`session.append`, `door: 'command'`) only for `/effort`'s level, `/rename`'s name and `/color`'s color.
 - **Settings hook events** (`PermissionRequest`, `Notification`, `PostToolUse`, `PostToolUseFailure`, `PermissionDenied`) are observed for the line under approval dialogs and the log, and passed on unchanged.
-- **Files read**: `.git` and `HEAD`, the sprite and sound folders' listings, sprite PNGs (with the `png` source), clips from `soundDir`, its own log files and their folder, and the files Edit or Write changed (for the changes card; their text stays in memory). **Files written**: each session's log file (as a turn ends, and as a session ends mid-turn), the log's Markdown file when you ask for it, and files emptied where `rm` cannot run.
+- **Files read**: `.git` and `HEAD`, the sprite and sound folders' listings, sprite PNGs (with the `png` source), clips from `soundDir`, its own log files and their folder, and the files Edit or Write changed (for the changes card; their text stays in memory). **Files written**: each session's log file (as a turn ends, and as a session ends mid-turn), the log's Markdown file when you ask for it, the log files past the limits removed, and those that cannot be removed emptied.
 - **The log holds** each turn's prompt (up to 300 characters, tags removed), edited file names and the first line of commands run, the first line of failed calls' errors (up to 100 characters), the targets of calls asked for or denied, calls by tool, skill and MCP tool names, subagents' types and tasks, times, token counts and cache hits, the session's color, tasks and totals. It never leaves your machine.
 - **Clipboard**: written only when you press `copy prompt` (`$.ui.copy`).
 - **Sprites**: Ghostty and kitty read the PNG files themselves (the `file` source); other terminals are sent each PNG's data once read (the `png` source). When the engine reports drawing the `alt` instead, a refused path switches to data, and a terminal that cannot draw pictures has the sprite hidden.

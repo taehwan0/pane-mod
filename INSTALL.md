@@ -6,7 +6,7 @@
 
 | 항목 | 확인 방법 | 조건 |
 |---|---|---|
-| Claude Code | `claude --version` | 2.1.319 이상이 필요하며, 2.1.332에서 시험했습니다. 서브에이전트 패널의 행을 바꾸는 기능은 2.1.326부터 동작합니다. 버전이 낮으면 `claude update`로 올립니다. `claude` 명령이 없으면 설치를 멈추고 <https://claude.com/claude-code> 안내를 따릅니다. |
+| Claude Code | `claude --version` | 2.1.337 이상이 필요하며, 2.1.339에서 시험했습니다. 버전이 낮으면 `claude update`로 올립니다. `claude` 명령이 없으면 설치를 멈추고 <https://claude.com/claude-code> 안내를 따릅니다. |
 | 터미널 | 사용 중인 터미널 확인 | 스프라이트는 kitty graphics protocol의 유니코드 placeholder 방식을 지원하는 터미널에서만 그림으로 보입니다. Ghostty와 cmux에서 확인했고, 공식 문서에 따르면 kitty 0.28 이상에서도 그려집니다. **Orca에서는 현재 버전(1.4.221) 기준으로 보이지 않습니다**(7장 참고). 그림을 그릴 수 없는 터미널에서는 pane-mod가 스프라이트 자리를 스스로 없애고 글자 정보만 표시합니다. |
 | 기존 statusLine | `~/.claude/settings.json`의 `statusLine` | pane-mod는 statusLine을 대체하려고 만들었습니다. 두 가지를 함께 쓸지 정합니다. |
 | 스프라이트와 소리 파일 | 직접 준비한 폴더 | 저장소에는 이 파일들이 들어 있지 않습니다. 파일이 없어도 설치와 실행에는 문제가 없으며, 스프라이트와 소리만 생략됩니다. 직접 준비한 폴더가 있다면 2장의 `spriteDir`, `soundDir`에 그 경로를 지정합니다. |
@@ -23,11 +23,11 @@
 | `layout` | `auto`, `band`, `pane`, `hint` | `auto` | HUD를 그리는 위치입니다. `auto`는 전체 화면 보기에서 오른쪽 pane을, 그 밖에서는 band를 씁니다. `hint`는 band와 pane 없이 입력창 아래 힌트 줄 끝에 한 줄 정보만 붙입니다. |
 | `bandWithPane` | `off`, `line` | `off` | pane이 보이는 동안 band를 비워 둘지, 한 줄 요약을 둘지 정합니다. |
 | `showSession` | `true`, `false` | `true` | pane 첫 카드의 session 행(프로젝트, branch, 모드, 턴 수, 스타일)과 band 1행입니다. |
-| `showNow` | `true`, `false` | `true` | pane 첫 카드의 now 행(작업 상태 배지와 경과 시간, 지금 실행 중인 도구)과 band의 상태 행입니다. |
+| `showNow` | `true`, `false` | `true` | pane 첫 카드의 now 행(작업 상태 배지와 경과 시간, 응답을 기다리는 동안의 WAITING 배지, 지금 실행 중인 도구)과 band의 상태 행입니다. |
 | `showTasks` | `true`, `false` | `true` | tasks 카드(Claude의 작업 목록)입니다. pane에만 있습니다. |
-| `showModel` | `true`, `false` | `true` | 모델 카드의 첫 행(모델, effort 게이지)과 band 2행입니다. |
+| `showModel` | `true`, `false` | `true` | 모델 카드의 첫 행(모델, effort 게이지)과 band 2행(모델, effort, 세션 비용, 프롬프트 캐시 상태)입니다. |
 | `showUsage` | `true`, `false` | `true` | 모델 카드의 게이지(context, 5h와 pace, 7d)와 band 3행입니다. |
-| `showTotals` | `true`, `false` | `true` | 모델 카드의 비용(세션 비용)과 토큰·캐시 적중률 행입니다. pane에만 있습니다. |
+| `showTotals` | `true`, `false` | `true` | 모델 카드의 비용(세션 비용)과 토큰·캐시 적중률·프롬프트 캐시 상태 행입니다. pane에만 있습니다. |
 | `showContext` | `true`, `false` | `false` | context 카드(md 파일, hooks, 도구, MCP, skills, commands 수)와 band 4행입니다. 세션 중에 거의 바뀌지 않아 기본으로 꺼 둡니다. |
 | `showRecent` | `true`, `false` | `true` | recent 카드(이 세션에서 최근에 쓴 skill과 MCP 도구)입니다. pane에만 있으며, 쓴 것이 없으면 그리지 않습니다. |
 | `showChanges` | `true`, `false` | `true` | changes 카드(파일을 고친 가장 최근 턴이 고친 파일과, 추가하고 삭제한 줄 수)입니다. 파일 행을 누르면 pane 전체에 diff가 열립니다. pane에만 있으며, 고친 파일이 없으면 그리지 않습니다. |
@@ -141,12 +141,12 @@ claude --plugin-dir ~/work/pane-mod --settings ~/.config/pane-mod/dev-settings.j
 
    ```
    ❯ pane-mod@pane-mod
-     Version: 1.2.1
+     Version: 1.3.0
      Scope: user
      Status: ✔ enabled
    ```
 
-2. 오른쪽 pane이나 입력창 위(노란 줄 아래)에 HUD가 보이는지 확인합니다. 전체 화면 보기가 아니면 pane 대신 입력창 위에 그려집니다. 첫 프롬프트를 보내기 전에는 권한 모드가 `mode --`로 표시됩니다.
+2. 오른쪽 pane이나 입력창 위(노란 줄 아래)에 HUD가 보이는지 확인합니다. 전체 화면 보기가 아니면 pane 대신 입력창 위에 그려집니다. 권한 모드는 세션이 시작될 때부터 표시되고, Shift+Tab으로 바꾸면 바로 바뀝니다.
 
 ## 5. 기존 statusLine 정리 (선택)
 
@@ -180,6 +180,8 @@ pane-mod로 statusLine을 대체하려면 `~/.claude/settings.json`에서 `statu
 | 서브에이전트가 두 번 보임 | 입력창 아래 서브에이전트 패널은 Claude Code가 그리는 목록이고, pane-mod는 그 행의 내용만 바꿉니다. HUD 쪽을 `agents=summary`로 바꾸거나, 패널의 행도 기본 형식으로 되돌리려면 `agents=off`로 바꿉니다. |
 | 서브에이전트 패널의 행이 pane-mod의 형식으로 바뀌지 않음 | agent teams의 teammate 행은 pane-mod가 바꾸지 않으므로 기본 형식으로 남습니다. 일반 서브에이전트의 행이 바뀌지 않으면 Claude Code가 2.1.326 이상인지, `agents`가 `off`가 아닌지, 사용자 설정(`~/.claude/settings.json` 등)에 `subagentStatusLine`이 따로 있지 않은지 확인합니다. 사용자 설정에 `subagentStatusLine`이 있으면 pane-mod는 그 설정이 그린 행을 그대로 둡니다. 막 시작한 서브에이전트는 HUD가 다음에 값을 모을 때(2초 이내)까지 기본 행으로 보입니다. |
 | `subagentStatusLine is deprecated in favor of mods` 경고가 보임 | pane-mod 1.2.0은 플러그인의 `settings.json`으로 서브에이전트 패널의 행을 그렸고, 최근의 Claude Code(2.1.332에서 확인)는 이 방식에 경고를 표시합니다. 1.2.1 이상으로 업데이트하면 경고가 사라집니다(6장). 경고에 `Plugin "pane-mod"`가 붙어 있지 않다면, 사용자 설정에 있는 `subagentStatusLine`에 대한 경고입니다. |
+| ctx 사용률이 1.2.1 때보다 높게 보임 | 1.3.0부터 context 사용률을 `/context`와 같은 기준으로 계산합니다. 모델의 창보다 작은 자동 압축 창이 정해져 있으면(`CLAUDE_CODE_AUTO_COMPACT_WINDOW` 등) 그 창으로 나누므로, 1.2.1까지의 값보다 높게 나옵니다. `/context`의 값과 같다면 정상입니다. |
+| WAITING 배지가 보이지 않음 | 배지는 Claude Code가 `session.state` 이벤트로 대기 상태를 알려 줄 때만 나타납니다. Claude Code가 2.1.333 이상인지, `showNow`가 `true`인지 확인합니다. |
 
 ### 터미널이 kitty 그래픽을 그리는지 확인하는 명령
 
@@ -194,7 +196,7 @@ python3 -c "import base64,sys;d=base64.b64encode(open('$HOME/sprite.png','rb').r
 AI에게 "설치해 줘"라고 맡길 때 AI가 지켜야 할 규칙입니다. 단계별 절차는 [AGENTS.md](AGENTS.md)의 "설치를 요청받았을 때"에 있습니다.
 
 1. **요청받았을 때만 설치합니다.** 이 문서를 읽었다는 사실만으로 설치하지 않습니다.
-2. **무엇을 설치하는지 먼저 한 줄로 알립니다.** 예: "pane-mod(v1.2.1)를 user 범위로 설치합니다. 오른쪽 pane(화면이 pane을 붙일 수 없으면 입력창 위)에 HUD가 생기고, 스프라이트 폴더를 지정하면 스프라이트가 표시됩니다."
+2. **무엇을 설치하는지 먼저 한 줄로 알립니다.** 예: "pane-mod(v1.3.0)를 user 범위로 설치합니다. 오른쪽 pane(화면이 pane을 붙일 수 없으면 입력창 위)에 HUD가 생기고, 스프라이트 폴더를 지정하면 스프라이트가 표시됩니다."
 3. **1장의 확인 항목을 점검합니다.** `claude` 명령이 없으면 멈추고, Claude Code를 대신 설치하지 않습니다.
 4. **2장의 설정을 세 묶음으로 나눠 사용자에게 묻습니다.** 노출할 항목(2-1), 스프라이트와 소리, 직접 준비한 폴더(2-2), 알림(2-3)을 기본값과 함께 보여 주고, 바꿀 항목만 답받습니다. `agents`(`summary` / `list` / `off`)와 노출할 섹션은 반드시 묻습니다. 사용자가 답하지 않은 항목은 기본값을 씁니다.
 5. **방법 B의 셸 명령으로 설치하고, 고른 값을 `--config`로 넘깁니다.** `/plugin …`과 `/plugin configure …`는 사람이 입력창에 입력하는 명령이므로 AI가 도구로 실행할 수 없습니다. 필요하면 사용자에게 입력해 달라고 요청합니다.
