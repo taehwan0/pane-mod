@@ -14,8 +14,8 @@ pane-mod는 Claude Code의 **mod**(함수형 hook 플러그인)입니다. 오른
 
 설치는 사용자의 Claude Code 설정을 바꿉니다. 이 문서를 읽었다는 이유만으로 설치하지 말고, 사용자가 설치를 요청했을 때만 아래 순서를 따릅니다. 각 설정의 자세한 설명은 [INSTALL.md](INSTALL.md) 2장에 있습니다.
 
-1. **무엇을 설치하는지 먼저 한 줄로 알립니다.** 예: "pane-mod(v1.2.1)를 user 범위로 설치합니다. 오른쪽 pane(화면이 pane을 붙일 수 없으면 입력창 위)에 HUD가 생기고, 스프라이트 폴더를 지정하면 스프라이트가 표시됩니다."
-2. **Claude Code를 확인합니다.** `claude --version`을 실행합니다. 2.1.319 이상이어야 하며, 버전이 낮으면 `claude update`를 제안합니다. `claude` 명령이 없으면 여기서 멈추고 <https://claude.com/claude-code>를 안내합니다. Claude Code를 대신 설치하지 않습니다.
+1. **무엇을 설치하는지 먼저 한 줄로 알립니다.** 예: "pane-mod(v1.3.0)를 user 범위로 설치합니다. 오른쪽 pane(화면이 pane을 붙일 수 없으면 입력창 위)에 HUD가 생기고, 스프라이트 폴더를 지정하면 스프라이트가 표시됩니다."
+2. **Claude Code를 확인합니다.** `claude --version`을 실행합니다. 2.1.337 이상이어야 하며, 버전이 낮으면 `claude update`를 제안합니다. `claude` 명령이 없으면 여기서 멈추고 <https://claude.com/claude-code>를 안내합니다. Claude Code를 대신 설치하지 않습니다.
 3. **이미 설치되어 있는지 확인합니다.** `claude plugin list`에 `pane-mod@pane-mod`가 있으면 다시 설치하지 않습니다. 상태가 disabled이면 한 줄로 알린 뒤 `claude plugin enable pane-mod@pane-mod`를 실행합니다. 설정만 바꾸려는 경우에는 아래 "설정 변경을 요청받았을 때"를 따릅니다.
 4. **설정을 고르게 합니다.** 아래 세 묶음을 기본값과 함께 한 번에 보여 주고, 바꿀 항목만 답받습니다. 노출할 항목(첫 번째 묶음)은 반드시 묻습니다. 사용자가 답하지 않은 항목은 기본값을 씁니다.
 
@@ -106,7 +106,7 @@ mod를 만들거나 고칠 때는 아래 공식 문서를 기준으로 삼습니
 - 페이지 URL 끝에 `.md`를 붙이면 Markdown 원문을 받을 수 있습니다. 전체 문서의 색인은 <https://code.claude.com/docs/llms.txt>에 있습니다.
 - 이벤트와 메서드는 Claude Code 버전마다 바뀔 수 있습니다. 문서와 타입 선언이 서로 다르면 **지금 설치된 Claude Code가 만들어 준 타입 선언**(`.claude-plugin/types/claude-code/index.d.ts`)을 따릅니다. 이 파일은 매우 크므로 `'tool.call'`, `Pane: {`처럼 찾으려는 이름으로 검색한 뒤 해당 선언만 읽습니다.
 - 서브에이전트 패널의 행은 `ui.render`의 `AgentRow` render site로 그립니다. [Mods reference](https://code.claude.com/docs/en/plugins/mods/reference)의 render sites 표와, 타입 선언에서 `AgentRow: AgentInfo & {`로 찾은 선언(`body`, `isHidden`, hook이 바꿀 수 있는 props)을 기준으로 삼습니다. `subagentStatusLine` 설정은 deprecated되었습니다. Claude Code의 변경 기록은 2.1.323에서 이 설정을 없앴다고 적고 있고, 2.1.332는 이 설정을 아직 실행하면서 경고를 표시합니다. 공식 문서에서도 해당 절이 빠졌습니다.
-- 이 문서의 내용은 2026-11-10에 Claude Code 2.1.322 기준으로 위 문서들과 대조했습니다. `AgentRow`와 Pane의 `placement`(`widget`)는 2026-11-30에 2.1.332의 타입 선언으로 확인했습니다.
+- 이 문서의 내용은 2026-11-10에 Claude Code 2.1.322 기준으로 위 문서들과 대조했습니다. `AgentRow`와 Pane의 `placement`(`widget`)는 2026-11-30에 2.1.332의 타입 선언으로 확인했습니다. `session.state` 이벤트, `engine`의 `mode` 상태(`$.state.get`과 `state.set` hook), `usage().promptCache`, `$.fs.remove`, `Box`의 `overflowY`, Pane의 `placement`(`full`)는 2026-12-08에 2.1.339의 타입 선언으로 확인했습니다.
 
 ## 구조
 
@@ -132,22 +132,22 @@ mod를 이해하는 데 필요한 개념은 다음과 같습니다.
 - **`on(event, matcher?, hook)`**: hook을 등록합니다. matcher는 `{ component: 'AbovePrompt' }`처럼 이벤트의 필드로 대상을 거르는 조건입니다. 반환값의 `.catch(handler)`로 hook이 실패했을 때의 처리를 지정합니다.
 - **hook `($, e, next)`**: `$`는 mods API이고, `e`는 읽기 전용 이벤트 입력이며, `next(e)`는 뒤에 있는 hook과 Claude Code의 기본 동작을 실행한 뒤 결과를 돌려줍니다. hook은 이벤트를 관찰하거나(`next(e)`), 고쳐서 넘기거나(`next({ ...e, ... })`), `next`를 부르지 않고 직접 응답할 수 있습니다.
 - **그리기**: `ui.render` hook은 render site(`AbovePrompt`, `Pane` 등)에 그릴 요소 트리를 반환합니다. 요소는 `$.ui.resolve(e)`로 얻습니다.
-- **상태의 수명**: 모듈 변수는 mod를 다시 로드할 때마다 초기화됩니다. `$.state`는 세션 동안 유지되지만 `/clear`, `/resume`, `/branch`를 실행하면 기본값으로 돌아갑니다. `$.store`는 모든 세션이 공유하는 저장소이며, 전체 용량은 4 MiB입니다. `$.fs`로는 파일 하나를 4 MiB까지 읽고 쓸 수 있으며, 파일을 지우는 메서드는 없습니다.
+- **상태의 수명**: 모듈 변수는 mod를 다시 로드할 때마다 초기화됩니다. `$.state`는 세션 동안 유지되지만 `/clear`, `/resume`, `/branch`를 실행하면 기본값으로 돌아갑니다. `$.store`는 모든 세션이 공유하는 저장소이며, 전체 용량은 4 MiB입니다. `$.fs`로는 파일 하나를 4 MiB까지 읽고 쓸 수 있으며, 2.1.333부터는 `$.fs.remove`로 파일을 지울 수 있습니다.
 
 ### pane-mod의 현재 구조
 
 ```text
 pane-mod/
 ├── .claude-plugin/
-│   ├── plugin.json          # 이름, 버전(1.2.1), userConfig 30개, types 경로
+│   ├── plugin.json          # 이름, 버전(1.3.0), userConfig 30개, types 경로
 │   ├── marketplace.json     # 이 폴더를 마켓플레이스로 등록합니다 (source: "./").
 │   └── types/               # Claude Code가 mod를 로드할 때 만드는 타입 선언 (git 제외)
 ├── hooks/
 │   ├── hooks.json           # { "modules": ["./register.tsx"] }
 │   ├── register.tsx         # hooks module: 데이터 수집, asset 폴더 탐색, 스프라이트와 소리, 알림, 작업 로그, band와 pane 그리기
-│   └── format.ts            # $를 쓰지 않는 순수 함수: 게이지, 색, 시간 표기, git HEAD 해석, 프레임·소리 파일 목록, 로그 변환과 로그 줄의 상한(LOG_CAPS), 로그 줄의 제목(`askedOf`: 작업 알림으로 시작된 턴은 알림의 요약), 색 테마의 팔레트(`PALETTES`, `colorThemeOf`, 팔레트를 받는 `tint`·`effortTint`), 로그 파일 이름과 보관 한도에 따른 정리 대상(`sweepOf`), `CLAUDE_PLUGIN_DATA`가 이 플러그인의 폴더인지 판정(`isOwnData`), 로그 검색(`logMatches`), 힌트 줄의 한 줄 정보(`hintTail`), 카드 순서와 색·게이지 문자 설정 검사, 줄 단위 diff(`lineDiff`, `hunksOf`, `unifiedOf`, `diffOf`)와 경로 표기(`pathIn`, `clipStart`), 서브에이전트 패널의 행(`panelRowOf`: `AgentRow`의 `body`)
+│   └── format.ts            # $를 쓰지 않는 순수 함수: 게이지, 색, 시간 표기, git HEAD 해석, 프레임·소리 파일 목록, 로그 변환과 로그 줄의 상한(LOG_CAPS), 로그 줄의 제목(`askedOf`: 작업 알림으로 시작된 턴은 알림의 요약), 색 테마의 팔레트(`PALETTES`, `colorThemeOf`, 팔레트를 받는 `tint`·`effortTint`), 로그 파일 이름과 보관 한도에 따른 정리 대상(`sweepOf`), `CLAUDE_PLUGIN_DATA`가 이 플러그인의 폴더인지 판정(`isOwnData`), 로그 검색(`logMatches`), 힌트 줄의 한 줄 정보(`hintTail`), `/context`와 같은 기준의 context 사용률(`compactWindowOf`, `contextOf`), 프롬프트 캐시 상태(`cacheOf`, `cacheWords`), 카드 순서와 색·게이지 문자 설정 검사, 줄 단위 diff(`lineDiff`, `hunksOf`, `unifiedOf`, `diffOf`)와 경로 표기(`pathIn`, `clipStart`), 서브에이전트 패널의 행(`panelRowOf`: `AgentRow`의 `body`)
 ├── types/index.d.ts         # 공유 타입과 $.state 계약 (snap, frame, logOffset, logOpen, logQuery, diffOpen)
-├── tests/pane-mod.test.tsx  # claude-code/testing 기반 테스트 95개
+├── tests/pane-mod.test.tsx  # claude-code/testing 기반 테스트 100개
 ├── assets/                  # 선택 사항인 로컬 스프라이트·소리 폴더 (git 제외, 저장소에는 없음. 아래 "asset" 참고)
 ├── docs/sprite-states.md    # 구분할 수 있는 상태, 필요한 스프라이트, 스프라이트 제작 규격
 ├── docs/demo.gif            # README 맨 위의 데모 화면 (화면 녹화를 1.5배속 GIF로 변환)
@@ -162,27 +162,28 @@ pane-mod/
 
 `hooks/register.tsx`는 위에서부터 다음 순서로 구성되어 있습니다.
 
-1. **상수**: 갱신 주기(`FRAME_MS` 80ms, `FAST_MS` 2초, `SLOW_MS` 15초), 스프라이트 크기, 로그 보관(`logTurns`·`logSessions`·`logDays`의 기본값, 로그 파일 폴더 `KEPT_FOLDER`와 파일 하나에 봉인하는 줄 수 `LOG_PART`, 파일을 지우는 `REMOVER`), 알림 기준(`ALERT_MARKS`) 등을 정의합니다. 로그 줄 하나에 담는 항목의 개수와 길이 상한은 `format.ts`의 `LOG_CAPS`에 있습니다.
+1. **상수**: 갱신 주기(`FRAME_MS` 80ms, `FAST_MS` 2초, `SLOW_MS` 15초), 스프라이트 크기, 로그 보관(`logTurns`·`logSessions`·`logDays`의 기본값, 로그 파일 폴더 `KEPT_FOLDER`와 파일 하나에 봉인하는 줄 수 `LOG_PART`, 한 번에 지우는 파일 수 `REMOVE_BATCH`), 알림 기준(`ALERT_MARKS`) 등을 정의합니다. 로그 줄 하나에 담는 항목의 개수와 길이 상한은 `format.ts`의 `LOG_CAPS`에 있습니다.
 2. **`$.state` atom**: `snap`, `frame`, `logOffset`, `logOpen`, `logQuery`(로그 검색어), `diffOpen`(diff를 보고 있는 파일과 전체 보기 여부)을 정의합니다. 타입은 `types/index.d.ts`의 `PluginState['pane-mod']`에 선언되어 있습니다.
-3. **모듈 변수**: 설정값, 레이아웃 상태, 진행 중인 턴(`tally`: 개수, 도구별 호출 수, skill, MCP 도구, 서브에이전트, 실패한 호출, 승인 요청, 거부), 턴이 끝난 뒤에도 실행 중인 서브에이전트(`pendingAgents`), 파일을 고친 가장 최근 턴이 고친 파일(`changes`: 고치기 전과 후의 내용, 추가·삭제한 줄 수), 서브에이전트별 토큰(`agentUsage`: 마지막 요청의 입력과 지금까지의 출력), 알림, 작업 로그 등을 담습니다. mod를 다시 로드하면 초기화됩니다.
-4. **`$`를 받는 최상위 함수**: 수집(`gatherSlow`, `gatherFast`, `refresh`), asset 탐색(`findAssets`), 스프라이트(`sourceOf`, `showFrame`, `setMotion`, `startPlayer`), 소리(`soundsOf`, `clipOf`, `playFor`), 로그(`syncLog`, `saveLog`: 세션 파일을 쓰고 보관 한도를 넘은 파일을 정리, `removeKept`: `/bin/rm`으로 지우고 실행할 수 없으면 파일을 비움, `foundLog`·`findLog`: 로그 검색, `openLogFile`), 변경 파일(`noteChange`: Edit·Write의 결과와 다시 읽은 파일로 기록, `diffShown`: 그릴 diff를 한 번만 계산, `openDiff`·`closeDiff`), 서브에이전트(`noteSpawn`: 끝난 뒤 다시 실행된 서브에이전트는 시간과 호출 수를 새로 셈, `viewAgent`: `$.ui.view`로 transcript 보기), 알림(`raiseAlert`, `noteDialog`), pane(`openPane`: `backgroundColor: 'transparent'`로 열어 터미널 배경을 그대로 씀, `closePane`, `applyLayout`)으로 나뉩니다.
+3. **모듈 변수**: 설정값, 레이아웃 상태, 권한 모드(`mode`), 사람의 응답을 기다리는 대상(`waitingFor`), 자동 압축 창(`compactWindow`), 진행 중인 턴(`tally`: 개수, 도구별 호출 수, skill, MCP 도구, 서브에이전트, 실패한 호출, 승인 요청, 거부), 턴이 끝난 뒤에도 실행 중인 서브에이전트(`pendingAgents`), 파일을 고친 가장 최근 턴이 고친 파일(`changes`: 고치기 전과 후의 내용, 추가·삭제한 줄 수), 서브에이전트별 토큰(`agentUsage`: 마지막 요청의 입력과 지금까지의 출력), 알림, 작업 로그 등을 담습니다. mod를 다시 로드하면 초기화됩니다.
+4. **`$`를 받는 최상위 함수**: 수집(`gatherSlow`, `gatherFast`, `refresh`), asset 탐색(`findAssets`), 스프라이트(`sourceOf`, `showFrame`, `setMotion`, `startPlayer`), 소리(`soundsOf`, `clipOf`, `playFor`), 로그(`syncLog`, `saveLog`: 세션 파일을 쓰고 보관 한도를 넘은 파일을 정리, `removeKept`: `$.fs.remove`로 지우고 지울 수 없으면 파일을 비움, `foundLog`·`findLog`: 로그 검색, `openLogFile`), 변경 파일(`noteChange`: Edit·Write의 결과와 다시 읽은 파일로 기록, `diffShown`: 그릴 diff를 한 번만 계산, `openDiff`·`closeDiff`), 서브에이전트(`noteSpawn`: 끝난 뒤 다시 실행된 서브에이전트는 시간과 호출 수를 새로 셈, `viewAgent`: `$.ui.view`로 transcript 보기), 알림(`raiseAlert`, `noteDialog`), pane(`openPane`: `backgroundColor: 'transparent'`로 열어 터미널 배경을 그대로 씀, `closePane`, `applyLayout`)으로 나뉩니다.
 5. **`register`**: `options`를 모듈 변수에 반영하고 hook을 등록합니다.
-6. **그리기 함수**: band와 pane이 함께 쓰는 표시(`gauge`: 두 색 `▰▱` 게이지(문자는 `barFilled`·`barEmpty` 설정), `effortMark`, `statusMark`: ` ● WORKING ` 배지), band의 행(`placeRow`, `modelRow`, `usageRow`, `contextRow`, `statusRow`, `agentList`: `AgentView`를 받으면 transcript를 볼 수 있는 행(`AgentRow.isViewable`: 끝나지 않았고, 자기 tmux pane에서 도는 teammate가 아닌 것)마다 transcript를 여는 `Button`, `compactRow`), pane의 카드(`identityCard`: 오른쪽에 스프라이트를 품은 pane 폭의 첫 카드, `modelCard`, `tasksCard`, `agentsCard`, `contextCard`, `recentCard`: 최근에 쓴 skill과 MCP 도구, `changesCard`: 최근 턴이 고친 파일, `logSection`)와, 카드 대신 pane 전체에 그리는 `diffView`를 만듭니다. 모델 카드 아래의 카드는 Pane의 `ui.render` hook이 `paneOrder` 순서로 늘어놓습니다. 카드는 `Box`의 `borderStyle: 'round'`로 그리고 테두리 색은 `sessionColor`·`modelColor`·`cardColor` 설정(모듈 변수 `sessionBorder`, `modelBorder`, `cardBorder`)을 따르며, 설정이 `auto`이면 색 테마(모듈 변수 `palette`)의 색을 씁니다. 그 밖의 색도 모두 `palette`에서 가져오며, 상태 표시(`STATE_MARK`, `TASK_MARK`, `OUTCOME_MARK`, `MODE_TONE`)는 색 대신 팔레트의 역할 이름(`Tone`)을 적고 `toneOf`로 색을 얻습니다. 카드 안의 행은 `columns - CARD_INSET` 폭으로 그립니다.
+6. **그리기 함수**: band와 pane이 함께 쓰는 표시(`gauge`: 두 색 `▰▱` 게이지(문자는 `barFilled`·`barEmpty` 설정), `effortMark`, `statusMark`: ` ◐ WAITING `·` ● WORKING ` 배지), band의 행(`placeRow`, `modelRow`, `usageRow`, `contextRow`, `statusRow`, `agentList`: `AgentView`를 받으면 transcript를 볼 수 있는 행(`AgentRow.isViewable`: 끝나지 않았고, 자기 tmux pane에서 도는 teammate가 아닌 것)마다 transcript를 여는 `Button`, `compactRow`), pane의 카드(`identityCard`: 오른쪽에 스프라이트를 품은 pane 폭의 첫 카드, `modelCard`, `tasksCard`, `agentsCard`, `contextCard`, `recentCard`: 최근에 쓴 skill과 MCP 도구, `changesCard`: 최근 턴이 고친 파일, `logSection`)와, 카드 대신 pane 전체에 그리는 `diffView`를 만듭니다. 모델 카드 아래의 카드는 Pane의 `ui.render` hook이 `paneOrder` 순서로 늘어놓습니다. 카드는 `Box`의 `borderStyle: 'round'`로 그리고 테두리 색은 `sessionColor`·`modelColor`·`cardColor` 설정(모듈 변수 `sessionBorder`, `modelBorder`, `cardBorder`)을 따르며, 설정이 `auto`이면 색 테마(모듈 변수 `palette`)의 색을 씁니다. 그 밖의 색도 모두 `palette`에서 가져오며, 상태 표시(`STATE_MARK`, `TASK_MARK`, `OUTCOME_MARK`, `MODE_TONE`)는 색 대신 팔레트의 역할 이름(`Tone`)을 적고 `toneOf`로 색을 얻습니다. 카드 안의 행은 `columns - CARD_INSET` 폭으로 그립니다.
 
 HUD에 표시하는 값은 다음 순서로 갱신됩니다. `session.start`는 먼저 `findAssets`로 스프라이트 폴더의 프레임 목록을 만들고, 2초 주기의 타이머를 등록합니다. 그러면 `refresh`가 값을 수집해서 `Snapshot` 하나로 묶고 `$.state`의 `snap`에 씁니다. `snap`이 바뀌면 이 값을 읽는 `ui.render` hook이 band와 pane을 다시 그립니다. 스프라이트는 이와 별도로 80ms 주기의 타이머가 `$.ui.blit`을 호출해서 프레임 그림만 교체합니다.
 
-`claude plugin validate .`가 보고하는 hook은 다음 26개입니다.
+`claude plugin validate .`가 보고하는 hook은 다음 28개입니다.
 
 | 역할 | hook |
 |---|---|
-| 시작과 설정 | `session.start`(asset 폴더 탐색, 타이머 등록, `/pane-mod` 명령 등록), `classic.SessionStart`(세션 이름), `prompt.compose`(출력 스타일), `classic.UserPromptSubmit`(권한 모드, 세션 이름) |
+| 시작과 설정 | `session.start`(asset 폴더 탐색, 타이머 등록, `/pane-mod` 명령 등록), `classic.SessionStart`(세션 이름), `prompt.compose`(출력 스타일), `classic.UserPromptSubmit`(권한 모드를 주지 않는 화면에서의 권한 모드, 세션 이름), `state.set{plugin=engine, key=mode}`(바뀐 권한 모드를 바로 그림. 처음 값은 `session.start`가 `$.state.get`으로 읽음) |
+| 대기 상태 | `session.state`(`waiting`이면 ` ◐ WAITING ` 배지와 `waitingFor`, 그 밖에는 배지를 거둠) |
 | 턴과 스프라이트 | `turn.start`·`turn.complete`(working과 idle 전환, 작업 로그 기록, 토큰 합계, 서브에이전트가 끝난 방식. `turn.start`는 2.1.299부터 서브에이전트와 teammate의 턴에도 발생하므로 `e.agentId`가 있는 턴은 그대로 통과시킵니다), `session.end`(진행 중인 턴을 중단된 줄로 저장), `turn.step`(effort, 서브에이전트별 토큰), `tool.call`(지금 실행 중인 도구, 턴별 작업 집계: 도구별 호출 수, skill, MCP 도구, 작업 목록, Edit·Write로 고친 파일), `agent.spawn`(서브에이전트, 턴 로그의 서브에이전트 목록, 끝난 서브에이전트의 `e.resume`이면 행의 시간과 호출 수를 새로 셈. 자기 백그라운드 작업을 기다리다 깨어난 경우도 `e.resume`이지만 이어서 셈) |
 | 명령 출력 행 | `session.append{door=command}`(`/effort`, `/rename`, `/color`가 남기는 행 읽기) |
 | 승인 창 아래 한 줄과 작업 로그 | `classic.PermissionRequest`(승인 대기, 승인 요청 기록), `classic.Notification`(약 6초 뒤의 승인 알림), `classic.PostToolUse`, `classic.PostToolUseFailure`(실패한 호출 기록), `classic.PermissionDenied`(거부된 호출 기록), `ui.render{component=ToolProgress}`(승인 뒤 실행이 시작된 호출) |
 | Claude의 작업 목록 | `classic.TaskCreated`, `classic.TaskCompleted` |
 | band와 힌트 줄 | `ui.render{component=AbovePrompt}`, `ui.render{component=PromptHint}`(`layout=hint`일 때 한 줄 정보) |
 | 서브에이전트 패널 | `ui.render{component=AgentRow}`(터미널에서 일반 서브에이전트 행의 `body`를 band의 행으로 바꿈. teammate 행, 사용자 설정의 `subagentStatusLine`이 그린 행, HUD가 목록에 올리지 않은 행은 그대로 넘김) |
-| pane과 `/pane-mod` | `command.run{command=pane-mod}`, `ui.render{component=Pane, requestId=pane-mod}`, `ui.scroll{requestId=pane-mod}`(로그 휠 스크롤, diff를 볼 때는 pane 스크롤), `ui.close{id=pane-mod}` |
+| pane과 `/pane-mod` | `command.run{command=pane-mod}`, `ui.render{component=Pane, requestId=pane-mod}`, `ui.scroll{requestId=pane-mod}`(로그 휠 스크롤. diff를 볼 때는 로그를 넘기지 않으며, 터미널에서는 diff 영역(`overflowY: 'scroll'`)이 스크롤됨), `ui.close{id=pane-mod}` |
 
 ## 개발 절차
 
@@ -216,7 +217,7 @@ claude plugin test .        # 테스트
 
 - `tsc`는 `.claude-plugin/types/`가 있어야 동작합니다. 이 폴더는 Claude Code가 대화형 세션에서 `--plugin-dir`로 이 mod를 로드할 때 만들어 주며, git에는 포함되지 않습니다. 폴더가 없다면 `claude --plugin-dir .`로 한 번 실행했다가 종료합니다. TypeScript는 `target: es2023`을 지원하는 버전이어야 합니다(6.0.3은 통과했고, 5.2.2는 이 target을 거부했습니다).
 - `claude plugin validate .`의 출력에서 `hooks:`, `calls:`, `env reads:`, `state reads:`, `state writes:` 행을 확인합니다. 새로운 `$` 호출이나 환경 변수 읽기를 추가했다면 README의 "이 mod가 컴퓨터에서 하는 일" 절도 함께 고칩니다.
-- `claude plugin test .`는 `tests/pane-mod.test.tsx`를 실행하며, 지금은 95개가 모두 통과합니다. 테스트 하나의 시간 제한은 5초입니다.
+- `claude plugin test .`는 `tests/pane-mod.test.tsx`를 실행하며, 지금은 100개가 모두 통과합니다. 테스트 하나의 시간 제한은 5초입니다.
 
 ### 정적 분석 규칙
 
@@ -236,7 +237,8 @@ Claude Code는 hooks module의 소스를 정적으로 분석해서 hook과 `$` �
 - 이 저장소의 테스트는 파일 상단의 `world()` helper로 엔진 전체(`fs`, `env`, `clock`, `session`, `ui`, `audio`, `process` 등)를 stub으로 대신합니다. 새 테스트도 이 helper를 쓰고, 필요한 stub만 추가합니다. 같은 이름의 stub을 두 번 등록하지 말고, 테스트별 차이는 `paneWorld()`가 돌려주는 객체로 줍니다.
 - `world()`가 보여 주는 폴더 목록은 `ui.folders`입니다. 기본값은 플러그인 폴더의 `assets/`에 프레임이 있는 상태(`idle` 36개, `working` 29개, `complete` 22개)이고 소리는 없습니다. 소리가 필요한 테스트는 `listening(ui)`로 소리 폴더를 추가하며, 재생된 소리는 `ui.played`에 쌓입니다. asset이 없는 경우는 `folders: {}`로, 목록에는 있지만 읽을 수 없는 파일은 `unreadable`로 시험합니다.
 - 로그 파일은 `ui.files`(경로별 내용과 수정 시각)에 쌓이고, `fs.read`, `fs.list`도 이 객체를 읽습니다. 미리 보관된 로그는 `keep(ui, '<세션 ID>', 기록, 수정 시각)`으로 넣고, 저장된 내용은 `savedOf`, `textsOf`, `keptNames`로 확인합니다. 데이터 폴더는 `CLAUDE_PLUGIN_DATA`(`DATA`)입니다.
-- mod가 실행한 명령은 `ui.ran`에 쌓이며, `/bin/rm`은 `ui.files`에서 그 파일을 지웁니다. 명령을 실행할 수 없는 환경(Desktop 앱)은 `ui.noProcess = true`로 시험합니다.
+- mod가 실행한 명령(지금은 `f: open file`의 `open`뿐)은 `ui.ran`에 쌓입니다. 명령을 실행할 수 없는 환경(Desktop 앱)은 `ui.noProcess = true`로 시험합니다. 로그 파일의 삭제(`$.fs.remove`)는 `ui.removed`에 쌓이고 `ui.files`에서 그 파일을 지우며, 삭제가 거부되는 경우는 `ui.noRemove = true`로 시험합니다.
+- 테스트 키트의 `$`에는 `state` 네임스페이스가 없어서, `engine`의 상태가 바뀌는 이벤트(`state.set`)를 테스트에서 발생시킬 수 없습니다. 처음 값은 `on('state.get', { plugin: 'engine', key: 'mode' }, ...)` stub으로 줄 수 있습니다. 대기 상태는 `$.session.state({ status, waitingFor })`로 발생시키며, 이때는 맨 아래의 stub `on('session.state', ($, e) => ({ status: e.status }))`가 필요합니다.
 - `session.start`는 테스트에서 자동으로 실행되지 않습니다. 필요하면 테스트에서 직접 발생시킵니다.
 - 타이머는 `mock.clock(on)`으로 대체하고, `clock.advance(ms)`로 시간을 진행합니다.
 - 그림은 `$.ui.mount({ component: 'AbovePrompt', ... })`처럼 render site를 그린 뒤 `find`, `press`로 검사합니다.

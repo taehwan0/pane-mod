@@ -5,6 +5,7 @@ import type { MockClock, TestBody } from 'claude-code/testing'
 import { agentCounts, askedOf, audioMime, bar, barGlyphOf, colorOf, colorThemeOf, PALETTES, paneOrderOf, modelName, cacheHitOf, cellsOf, clipCells, logWheel, wrapCells, colorSaid, countHooks, dateOf, duration, folderOf, frameAt, framesFor, logFrom, logMatches, logMarkdown, markReached, NO_FRAMES, promptOf, standing, pruneLogs, renameSaid, stampOf, effortGauge, effortGuess, effortTint, effortLevelOf, effortSaid, gitDirOf, headName, isWorktreeDir, mcpServersOf, memoryOf, minutesToFull, nextFrame, oneLine, soundFiles, spriteFrames, stateOf, targetOf, tint, tokensShort, toolKind, toolsOf, until, withoutFrame } from '../hooks/format'
 import { countTool, errorLine, isOwnData, keptFileOf, limitSetting, LOG_CAPS, mcpNameOf, OTHER_TOOLS, panelRowOf, partText, recentOf, sealedOf, sweepOf, toolsLine, withOnce } from '../hooks/format'
 import { clipStart, diffCounts, diffOf, hunksOf, lineDiff, linesOf, pathIn, unifiedOf } from '../hooks/format'
+import { cacheOf, cacheWords, compactWindowOf, contextOf } from '../hooks/format'
 
 const START = { cwd: '/w/app', surface: 'terminal', isInteractive: true } as const
 const BAND = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 12, bodyColumns: 140, scroll: { offset: 0, bodyRows: 12 }, view: {} }
@@ -55,6 +56,9 @@ type PaneWorld = {
   /** Each command the mod ran; with `noProcess` none can run, as in the desktop app. */
   ran: string[][]
   noProcess?: boolean
+  /** Each file the mod asked to remove; with `noRemove` every removal is refused, as a hook or a rule may. */
+  removed: string[]
+  noRemove?: boolean
   /**
    * The folders the engine lists, by the end of their path (`assets/idle`, or a whole path), each with its files;
    * a file named in `unreadable` is listed but cannot be read; and each clip played, in order.
@@ -67,7 +71,7 @@ type PaneWorld = {
 const framesNamed = (count: number): string[] => Array.from({ length: count }, (_, index) => `frame_${String(index + 1).padStart(3, '0')}.png`)
 /** The mod's own frames as the repository's folder holds them: 36 idle, 29 working, 22 for the cheer; no clips. */
 const OWN_FRAMES = { 'assets/idle': framesNamed(36), 'assets/working': framesNamed(29), 'assets/complete': framesNamed(22) }
-const paneWorld = (): PaneWorld => ({ panes: [], opened: [], backgrounds: [], viewed: [], closed: [], sessionId: 'sess-A', files: {}, ran: [], folders: { ...OWN_FRAMES }, unreadable: [], played: [] })
+const paneWorld = (): PaneWorld => ({ panes: [], opened: [], backgrounds: [], viewed: [], closed: [], sessionId: 'sess-A', files: {}, ran: [], removed: [], folders: { ...OWN_FRAMES }, unreadable: [], played: [] })
 
 /** The plugin's data folder as the engine names it (as HOME's would be), and the folder the logs are kept in. */
 const DATA = '/Users/me/.claude/plugins/data/pane-mod-pane-mod'
@@ -177,9 +181,16 @@ const world = (
   on('process.run', ($, e) => {
     ui.ran.push([...e.argv])
     if (ui.noProcess === true) return { deny: 'no process runs here' }
-    if (e.argv[0] === '/bin/rm') for (const path of e.argv.slice(e.argv.indexOf('--') + 1)) delete ui.files[path]
 
     return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+  })
+  on('fs.remove', ($, e) => {
+    ui.removed.push(e.path)
+    if (ui.noRemove === true) return { deny: `a rule refuses the removal of ${e.path}` }
+    if (ui.files[e.path] === undefined) return { deny: `ENOENT: ${e.path}` }
+    delete ui.files[e.path]
+
+    return { value: undefined }
   })
   on('fs.list', ($, e) => {
     const written = Object.entries(ui.files).filter(([path]) => path.slice(0, path.lastIndexOf('/')) === e.path)
@@ -1021,6 +1032,7 @@ test('/pane-mod hint leaves the band to the engine and ends the hint under the p
 
     return <Text>{`${e.props.hint}${e.props.tail ?? ''}`}</Text>
   })
+  on('session.state', ($, e) => ({ status: e.status }))
   await $.session.start(START)
 
   const hintOf = async (): Promise<string | undefined> => {
@@ -1041,6 +1053,10 @@ test('/pane-mod hint leaves the band to the engine and ends the hint under the p
   expect(await band.find({ type: 'Text', text: /^the engine's own band$/ })).toBeDefined()
   await band.unmount()
   expect(await hintOf()).toBe('? for shortcuts · ctx 42% · 5h 70% · Opus 5.5 xhigh')
+  // While the session waits on the person, the line says on what.
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
+  expect(await hintOf()).toBe('? for shortcuts · ctx 42% · 5h 70% · Opus 5.5 xhigh · waiting: permission prompt')
+  await $.session.state({ status: 'idle' })
 
   // A bare /pane-mod opens the pane, which holds the HUD while it is shown.
   await $.command.run({ command: 'pane-mod', ...RUN, args: '' })
@@ -1649,6 +1665,92 @@ test('while a turn runs the pane says what the main thread is doing now, and the
   expect(await firstRows()).toBe(before)
 })
 
+test('while the session waits on the person, a blue badge says WAITING and on what, in the pane and the band; it goes as the wait ends', async ($, on) => {
+  const ui = paneWorld()
+
+  working(on, ui)
+  on('session.state', ($, e) => ({ status: e.status }))
+  await $.session.start(START)
+  await $.turn.start({ text: 'run the tests', turnId: 'turn_1' })
+  await $.session.state({ status: 'waiting', waitingFor: 'permission prompt' })
+
+  const pane = await $.ui.mount({ plugin: 'pane-mod', surface: 'terminal', component: 'Pane', requestId: 'pane-mod', props: PANE_PROPS, viewport: DOCKING })
+
+  expect(await pane.find({ type: 'Text', text: /^ ◐ WAITING $/ })).toMatchObject({ props: { weight: 'semibold', color: '#1b1b1b', backgroundColor: '#4fc3f7' } })
+  expect(await pane.find({ type: 'Text', text: ' ◐ WAITING  permission prompt' })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: /WORKING/ })).toBeUndefined()
+  await pane.unmount()
+
+  const band = await $.ui.mount({ plugin: 'pane-mod', surface: 'terminal', component: 'AbovePrompt', props: { ...BAND, isWorking: true } })
+
+  expect(await band.find({ type: 'Text', text: /^mode .* ◐ WAITING  permission prompt/ })).toBeDefined()
+  await band.unmount()
+
+  // Answered, the turn runs on under its yellow badge.
+  await $.session.state({ status: 'busy' })
+  const rows = await paneRows($)
+
+  expect(rows.some(row => row.includes('WAITING'))).toBe(false)
+  expect(rows.some(row => row.startsWith(' ● WORKING'))).toBe(true)
+})
+
+// The kit's `$` raises no change of an engine value: the `state.set` hook that redraws a changed mode is left to a session.
+test('the permission mode shows as Claude Code holds it as the session starts, before any prompt says it', async ($, on) => {
+  const ui = paneWorld()
+
+  working(on, ui)
+  on('state.get', { plugin: 'engine', key: 'mode' }, () => ({ value: { value: 'plan', version: 1 } }))
+  await $.session.start(START)
+
+  const pane = await $.ui.mount({ plugin: 'pane-mod', surface: 'terminal', component: 'Pane', requestId: 'pane-mod', props: PANE_PROPS, viewport: DOCKING })
+
+  expect(await pane.find({ type: 'Text', text: /^plan$/ })).toMatchObject({ props: { color: '#66bb6a' } })
+  await pane.unmount()
+})
+
+test("the context is measured as /context measures it: against a compaction window set smaller than the model's, else the model's", async ($, on) => {
+  const ui = paneWorld()
+  let source = 'settings'
+
+  ui.usage = () =>
+    ({
+      ...USAGE,
+      context: { window: 1_000_000, tokens: 300_000, percent: 30, breakdown: { ...USAGE.context.breakdown, rawMaxTokens: source === 'auto' ? 1_000_000 : 400_000, autocompactSource: source } },
+    }) as unknown as SessionUsage
+  const clock = working(on, ui)
+
+  await $.session.start(START)
+  expect((await paneRows($)).some(row => /^ctx +\S+ 75% {2}300k\/400k$/.test(row))).toBe(true)
+
+  // With the model's own window (auto), the engine's figure stands.
+  source = 'auto'
+  await clock.advance(16_000)
+  expect((await paneRows($)).some(row => /^ctx +\S+ 30% {2}300k\/1M$/.test(row))).toBe(true)
+})
+
+test('the prompt cache shows warm with the minutes it has left, or cold: after the cost in the band, after the totals in the pane', async ($, on) => {
+  const ui = paneWorld()
+  let cache: Record<string, unknown> = { isWarm: true, expiresAt: NOW + 4 * 60_000 + 30_000, ttl: '5m' }
+
+  ui.usage = () => ({ ...USAGE, promptCache: cache }) as unknown as SessionUsage
+  const clock = working(on, ui)
+
+  await $.session.start(START)
+  await $.turn.start({ text: 'go', turnId: 'turn_1' })
+  await $.turn.complete({ ...TURN, reason: 'answer', usage: { input_tokens: 1_000, output_tokens: 20_000, cache_read_input_tokens: 90_000, cache_creation_input_tokens: 9_000, model: 'claude-opus-5-5' } })
+
+  expect(await paneRows($)).toContain('100k in · 20k out · cache 90% · warm 5m')
+  const band = await $.ui.mount({ plugin: 'pane-mod', surface: 'terminal', component: 'AbovePrompt', props: BAND })
+
+  expect(await band.find({ type: 'Text', text: /^ Opus 5\.5 .* · \$1\.50 · cache warm 5m$/ })).toBeDefined()
+  await band.unmount()
+
+  // Expired, it is cold until a request warms it again.
+  cache = { isWarm: false, ttl: '5m' }
+  await clock.advance(2_000)
+  expect(await paneRows($)).toContain('100k in · 20k out · cache 90% · cold')
+})
+
 test('the pane tells when the 5h window will fill at the present pace, only where that comes before it resets', async ($, on) => {
   const ui = paneWorld()
   let percent = 40
@@ -1703,8 +1805,8 @@ test("each session keeps its own log in a file of the plugin's data folder, name
 
   expect(savedOf(ui, 'sess-A')).toMatchObject({ savedAt: NOW, sealed: 0, entries: [{ text: 'first task', seconds: 5, outcome: 'answer' }] })
   expect(keptNames(ui)).toEqual(['sess-A.json'])
-  // Nothing to let go of: no command runs.
-  expect(ui.ran).toEqual([])
+  // Nothing to let go of: nothing is removed.
+  expect(ui.removed).toEqual([])
 })
 
 test("a CLAUDE_PLUGIN_DATA that names another plugin's folder is passed over: the log is kept in this plugin's own, under HOME", async ($, on) => {
@@ -1734,7 +1836,7 @@ test('a session taken up again (-c, --resume) finds its own log; another session
   expect(rows.some(row => row.includes('another session'))).toBe(false)
 })
 
-test('the files of sessions past the newest thirty, or last saved over two weeks ago, and of one emptied, are removed when one is saved', async ($, on) => {
+test('the files of sessions past the newest thirty, or last saved over two weeks ago, and of one emptied, are removed when one is saved, with no command run (so in the desktop app too)', async ($, on) => {
   const ui = paneWorld()
 
   for (let index = 0; index < 31; index += 1) keep(ui, `old-${index}`, { entries: [] }, NOW - (index + 1) * 60_000)
@@ -1742,6 +1844,7 @@ test('the files of sessions past the newest thirty, or last saved over two weeks
   keep(ui, 'stale', { entries: [] }, NOW - 15 * 86_400_000)
   ui.files[`${SESSIONS}/gone.json`] = { text: '', mtimeMs: NOW }
   ui.files[`${SESSIONS}/notes.txt`] = { text: 'mine', mtimeMs: 0 }
+  ui.noProcess = true
   working(on, ui)
   await $.session.start(START)
   await $.turn.start({ text: 'task', turnId: 'turn_1' })
@@ -1749,19 +1852,19 @@ test('the files of sessions past the newest thirty, or last saved over two weeks
 
   const removed = ['gone.json', 'old-29.json', 'old-30.1.json', 'old-30.json', 'stale.json']
 
-  expect(ui.ran.map(argv => argv.slice(0, 3))).toEqual([['/bin/rm', '-f', '--']])
-  expect(ui.ran[0]?.slice(3).sort()).toEqual(removed.map(name => `${SESSIONS}/${name}`))
+  expect([...ui.removed].sort()).toEqual(removed.map(name => `${SESSIONS}/${name}`))
+  expect(ui.ran).toEqual([])
   // Thirty sessions stay, this one with them; a file no log is kept in stays as it is.
   expect(keptNames(ui).filter(name => name.endsWith('.json'))).toHaveLength(30)
   expect(keptNames(ui)).toContain('notes.txt')
   expect(textsOf(ui, 'sess-A')).toEqual(['task'])
 })
 
-test('where no command can run (as in the desktop app), the files let go of are emptied instead, and one emptied already is not written again', async ($, on) => {
+test('where a file let go of cannot be removed (a hook or a rule refuses it), it is emptied instead, and one emptied already is not written again', async ($, on) => {
   const ui = paneWorld()
 
   keep(ui, 'stale', { entries: [kept('long ago', 5)] }, NOW - 15 * 86_400_000)
-  ui.noProcess = true
+  ui.noRemove = true
   const clock = working(on, ui)
 
   await $.session.start(START)
@@ -1775,7 +1878,7 @@ test('where no command can run (as in the desktop app), the files let go of are 
   await $.turn.start({ text: 'task 2', turnId: 'turn_2' })
   await $.turn.complete({ ...TURN, turnId: 'turn_2', reason: 'answer' })
   // Tried again, and left as it is.
-  expect(ui.ran.filter(argv => argv[0] === '/bin/rm')).toHaveLength(2)
+  expect(ui.removed.filter(path => path === `${SESSIONS}/stale.json`)).toHaveLength(2)
   expect(ui.files[`${SESSIONS}/stale.json`]).toEqual({ text: '', mtimeMs: NOW })
   expect(textsOf(ui, 'sess-A')).toEqual(['task 1', 'task 2'])
 })
@@ -1795,7 +1898,7 @@ test('with every limit at 0 nothing is let go of: past 200 lines the oldest are 
   expect(textsOf(ui, 'sess-A.1')).toEqual(Array.from({ length: 200 }, (_, index) => `task ${index + 1}`))
   expect(savedOf(ui, 'sess-A')).toMatchObject({ sealed: 1 })
   expect(textsOf(ui, 'sess-A')).toEqual(['task 201'])
-  expect(ui.ran).toEqual([])
+  expect(ui.removed).toEqual([])
   expect(keptNames(ui)).toHaveLength(34)
 
   const sealedAt = ui.files[`${SESSIONS}/sess-A.1.json`]?.mtimeMs
@@ -1830,7 +1933,7 @@ test('a log sealed while every turn was kept, read with a limit, keeps its newes
 
   expect(savedOf(ui, 'sess-A')).toMatchObject({ sealed: 0 })
   expect(textsOf(ui, 'sess-A')).toEqual([...Array.from({ length: 46 }, (_, index) => `second ${index + 155}`), 'newest 1', 'newest 2', 'newest 3', 'task'])
-  expect(ui.ran[0]?.slice(3).sort()).toEqual([`${SESSIONS}/sess-A.1.json`, `${SESSIONS}/sess-A.2.json`])
+  expect([...ui.removed].sort()).toEqual([`${SESSIONS}/sess-A.1.json`, `${SESSIONS}/sess-A.2.json`])
   expect(keptNames(ui)).toEqual(['sess-A.json'])
 })
 
@@ -2298,7 +2401,10 @@ test("the changes card lists the files the latest turn changed with the lines ad
   })
   expect(await pane.find({ type: 'Text', text: '1/2' })).toBeDefined()
   expect(await pane.find({ key: 'diff-prev' })).toBeUndefined()
-  // The wheel scrolls the pane over a diff, the log not drawn.
+  // In the terminal the diff alone scrolls: the card naming the file and its buttons stay above it.
+  expect(await pane.find({ key: 'diff-body' })).toMatchObject({ props: { overflowY: 'scroll' } })
+  expect((await pane.find({ key: 'diff-body' }))?.children.map(child => (child as { type?: string }).type)).toEqual(['Code'])
+  // The wheel scrolls over a diff, the log not drawn.
   await $.ui.scroll(wheel(35, 1))
   expect(scrolled).toEqual([1])
 
@@ -2423,7 +2529,7 @@ test('a session that ends while a turn runs keeps the turn as a stopped line tim
   expect(savedOf(ui, 'sess-A')).toMatchObject({ entries: [{ text: 'long task', outcome: 'aborted', seconds: 10 }] })
   // The exit stays quick: the next save lets go of what is past the limits.
   expect(keptNames(ui)).toEqual(['sess-A.json', 'stale.json'])
-  expect(ui.ran).toEqual([])
+  expect(ui.removed).toEqual([])
 
   // An end that comes after all is not kept twice.
   await $.turn.complete({ ...TURN, reason: 'aborted' })
@@ -2686,6 +2792,26 @@ test('the helpers read HEAD, count hooks and format time, gauges, memory, server
   ).toEqual(['Opus 5.5', 'Opus 5.5', 'Fable 5.1', 'Opus 5', 'Opus 4', 'Opus 4.1', 'Sonnet 4', 'Sonnet 3.5', 'Opus 3', 'Sonnet 5.5', 'Sonnet 3.5', 'Opus 4.5', 'Haiku'])
   // A model this mod does not know yet is shown as it is.
   expect(['claude-foo-7-0', 'claude-mythos-preview', 'opusplan', 'claude-2', ''].map(modelName)).toEqual(['claude-foo-7-0', 'claude-mythos-preview', 'opusplan', 'claude-2', ''])
+})
+
+test("the context's window is a compaction window set smaller than the model's, and the prompt cache reads warm for the minutes it has left or cold", () => {
+  expect(compactWindowOf({ rawMaxTokens: 400_000, autocompactSource: 'settings' })).toBe(400_000)
+  expect(compactWindowOf({ rawMaxTokens: 1_000_000, autocompactSource: 'auto' })).toBeNull()
+  expect(compactWindowOf({})).toBeNull()
+
+  expect(contextOf({ tokens: 300_000, window: 1_000_000, percent: 30 }, 400_000)).toEqual({ percent: 75, tokens: 300_000, window: 400_000 })
+  expect(contextOf({ tokens: 300_000, window: 1_000_000, percent: 30 }, null)).toEqual({ percent: 30, tokens: 300_000, window: 1_000_000 })
+  // One read for a larger model, before a switch to a smaller one, counts as none.
+  expect(contextOf({ tokens: 50_000, window: 200_000, percent: 25 }, 400_000)).toEqual({ percent: 25, tokens: 50_000, window: 200_000 })
+  expect(contextOf({ window: 1_000_000 }, 400_000)).toEqual({ percent: null, tokens: null, window: 400_000 })
+  expect(contextOf(undefined, 400_000)).toEqual({ percent: null, tokens: null, window: null })
+
+  expect(cacheOf(undefined, NOW)).toBeNull()
+  expect(cacheOf({ isWarm: true, expiresAt: NOW + 61_000 }, NOW)).toEqual({ isWarm: true, minutesLeft: 2 })
+  expect(cacheOf({ isWarm: true, expiresAt: NOW }, NOW)).toEqual({ isWarm: false, minutesLeft: null })
+  expect(cacheOf({ isWarm: false }, NOW)).toEqual({ isWarm: false, minutesLeft: null })
+  expect(cacheWords({ isWarm: true, minutesLeft: 52 })).toBe('warm 52m')
+  expect(cacheWords({ isWarm: false, minutesLeft: null })).toBe('cold')
 })
 
 test('the settings that order the pane, color its cards and draw its gauges are read leniently, an invalid value falling back', () => {

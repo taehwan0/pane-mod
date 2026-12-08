@@ -3,7 +3,7 @@ import type { AgentInfo, AudioClip, Elements, EngineInterface, FsEntry, ImageSou
 
 import type { AgentRow, AgentState, Alert, AlertKind, ChangeRow, LogAgent, LogCall, LogEntry, LogError, Outcome, SectionName, SessionColor, Snapshot, TaskItem, Totals } from '../types'
 
-import { addUsage, agentCounts, agentLine, askedOf, audioMime, bar, BAR_GLYPHS, barGlyphOf, baseName, cacheHitOf, callsLine, cellsOf, cleanOf, clip, clipStart, clockOf, colorOf, colorSaid, colorThemeOf, countHooks, countTool, dateOf, diffCounts, diffOf, doneOf, duration, effortGauge, effortGuess, effortLevelOf, effortSaid, effortTint, elapsed, errorLine, errorText, folderOf, frameAt, framesFor, gitDirOf, headName, hintTail, isEnded, isOwnData, isWorktreeDir, limitOf, limitSetting, lineDiff, linesOf, LOG_CAPS, logFrom, logMarkdown, logMatches, logWheel, markReached, mcpNameOf, mcpServersOf, memoryOf, minutesToFull, modelBase, modelName, nextFrame, NO_FRAMES, NO_TOTALS, oneLine, OUTCOME_WORDS, PANE_CARDS, PALETTES, paneOrderOf, panelRowOf, parentOf, partText, pathIn, recentOf, renameSaid, sealedOf, sessionColorOf, soundFiles, spriteFrames, stampOf, standing, STATE_ORDER, stateOf, sweepOf, targetOf, tasksFrom, tasksInOrder, tasksOfTodos, tint, tokensShort, toolKind, toolsLine, toolsOf, totalsFrom, updateTask, withOnce, withoutFrame, wrapCells } from './format'
+import { addUsage, agentCounts, agentLine, askedOf, audioMime, bar, BAR_GLYPHS, barGlyphOf, baseName, cacheHitOf, cacheOf, cacheWords, callsLine, cellsOf, cleanOf, clip, clipStart, clockOf, colorOf, colorSaid, colorThemeOf, compactWindowOf, contextOf, countHooks, countTool, dateOf, diffCounts, diffOf, doneOf, duration, effortGauge, effortGuess, effortLevelOf, effortSaid, effortTint, elapsed, errorLine, errorText, folderOf, frameAt, framesFor, gitDirOf, headName, hintTail, isEnded, isOwnData, isWorktreeDir, limitOf, limitSetting, lineDiff, linesOf, LOG_CAPS, logFrom, logMarkdown, logMatches, logWheel, markReached, mcpNameOf, mcpServersOf, memoryOf, minutesToFull, modelBase, modelName, nextFrame, NO_FRAMES, NO_TOTALS, oneLine, OUTCOME_WORDS, PANE_CARDS, PALETTES, paneOrderOf, panelRowOf, parentOf, partText, pathIn, recentOf, renameSaid, sealedOf, sessionColorOf, soundFiles, spriteFrames, stampOf, standing, STATE_ORDER, stateOf, sweepOf, targetOf, tasksFrom, tasksInOrder, tasksOfTodos, tint, tokensShort, toolKind, toolsLine, toolsOf, totalsFrom, updateTask, withOnce, withoutFrame, wrapCells } from './format'
 import type { BarGlyphs, EffortLevel, Frames, Motion, Palette, PaneCard, Tone } from './format'
 
 /** The GIF's own pace: 25 frames every 2 seconds. */
@@ -66,8 +66,7 @@ const LOG_PART = 200
 /** Sessions whose logs are kept, and days a log is kept after its last save, unless the `logSessions` and `logDays` settings say otherwise (0 there: no limit). */
 const LOG_SESSIONS_KEPT = 30
 const LOG_DAYS_KEPT = 14
-/** What removes the kept files let go of, and how many it is given at a time. */
-const REMOVER = '/bin/rm'
+/** How many of the kept files let go of are removed at a time. */
 const REMOVE_BATCH = 100
 /** Subagents still running when their turn's line was kept, whose end is written into it later: the newest this many. */
 const PENDING_AGENTS = 30
@@ -132,7 +131,7 @@ const diffOpen = atom({ plugin: 'pane-mod', key: 'diffOpen' } as const, null)
 
 type Engine = EngineInterface
 type Slow = Pick<Snapshot, 'project' | 'branch' | 'isWorktree' | 'memory' | 'hooks' | 'tools'>
-type Fast = Omit<Snapshot, keyof Slow | 'mode' | 'style' | 'title' | 'color'>
+type Fast = Omit<Snapshot, keyof Slow | 'mode' | 'waiting' | 'style' | 'title' | 'color'>
 /** What the HUD has seen of one subagent beyond what `$.agent.list()` says. */
 type Seen = { startedAt: number; endedAt: number | null; idleAt: number | null; tools: number; tool: string | null }
 
@@ -161,9 +160,12 @@ let isSpriteWanted = true
 let agentsShown: AgentsShown = 'summary'
 /** Where the HUD draws: the side pane where the screen docks one (`auto`), the band alone, or the pane always. */
 let layout: Layout = 'auto'
-/** Whether the pane is open, and where the surface seated it once it drew it. */
+/**
+ * Whether the pane is open, and where the surface seated it once it drew it: a
+ * string, as the engine adds seats (`widget`, `full`) the HUD never asks for.
+ */
 let paneState: 'closed' | 'open' = 'closed'
-let panePlacement: 'dock' | 'inline' | 'widget' | null = null
+let panePlacement: string | null = null
 /** Set once the person closes the pane: it opens again only when asked, with `/pane-mod`. */
 let isPaneDismissed = false
 /** What the band draws while the pane is shown: nothing (the pane holds it all), or one summary row. */
@@ -213,7 +215,15 @@ let paceReadings: { at: number; percent: number }[] = []
 let isFullscreen = false
 /** The site the sprite moves in: the pane's id, the band's request id, or none. */
 let spriteAt: string | undefined
+/** The permission mode, as Claude Code holds it (`engine`'s `mode`) or as the settings hooks' input last said it. */
 let mode: string | null = null
+/** What the session waits on the person for, as `session.state` last said it; null while it waits on nothing. */
+let waitingFor: string | null = null
+/**
+ * The compaction window the context is measured against where one smaller than
+ * the model's is set, as `/context` measures it; null where the model's own is.
+ */
+let compactWindow: number | null = null
 /** The name the session was given, as the settings hooks' input and `/rename`'s row say it. */
 let sessionTitle: string | null = null
 /** The color `/color` set the session, kept with its log: no hook's input carries it. */
@@ -344,6 +354,8 @@ const gatherSlow = async ($: Engine): Promise<Slow> => {
   const breakdown = usage?.context.breakdown
   const mcp = tools.filter(tool => tool.mcp)
 
+  if (breakdown !== undefined) compactWindow = compactWindowOf(breakdown)
+
   const git = cwd === '' ? { branch: null, isWorktree: false } : await branchOf($, cwd).catch(() => ({ branch: null, isWorktree: false }))
 
   return {
@@ -413,6 +425,7 @@ const gatherFast = async ($: Engine): Promise<Fast> => {
   const fiveResetsAt = five?.resetsAt === undefined ? Number.NaN : Date.parse(five.resetsAt)
   const toFull = five === undefined ? null : notePace(now, five.percentUsed)
   const toReset = Number.isNaN(fiveResetsAt) ? null : (fiveResetsAt - now) / 60_000
+  const context = contextOf(usage?.context, compactWindow)
 
   return {
     activity: current === null ? null : { tool: current.tool, target: current.target, seconds: Math.floor((now - current.since) / 1000) },
@@ -425,11 +438,12 @@ const gatherFast = async ($: Engine): Promise<Fast> => {
     totals,
     model,
     effort: isSeen && effortSeen !== undefined ? effortSeen.value : effortGuess(model, effortSources.env, effortSources.settings),
-    contextPercent: usage?.context.percent ?? null,
-    contextTokens: usage?.context.tokens ?? null,
-    contextWindow: usage?.context.window ?? null,
+    contextPercent: context.percent,
+    contextTokens: context.tokens,
+    contextWindow: context.window,
     limits: (usage?.rateLimits ?? []).map(limit => limitOf(limit, now)),
     usd: usage?.cost?.usd ?? null,
+    cache: cacheOf(usage?.promptCache, now),
     turns,
     agents: agentRows(agents, now),
   }
@@ -707,17 +721,21 @@ const readKept = async ($: Engine, path: string): Promise<unknown> =>
     .catch(() => undefined)
 
 /**
- * Removes kept files of `folder`, REMOVE_BATCH at a time. Where they cannot be
- * removed (no rm, or no process at all, as in the desktop app), each is emptied
- * instead: what it held is gone, and a later save finds it again to remove.
+ * Removes kept files of `folder`, REMOVE_BATCH at a time, with `$.fs` (no
+ * program runs). One that cannot be removed (a hook or a rule refuses it, a
+ * write holds it) is emptied instead: what it held is gone, and a later save
+ * finds it again to remove.
  */
 const removeKept = async ($: Engine, folder: string, files: readonly Pick<FsEntry, 'name' | 'size'>[]): Promise<void> => {
   for (let at = 0; at < files.length; at += REMOVE_BATCH) {
-    const batch = files.slice(at, at + REMOVE_BATCH)
-    const ran = await $.process.run([REMOVER, '-f', '--', ...batch.map(file => `${folder}/${file.name}`)], { timeoutMs: 10_000 }).catch(() => ({ exitCode: -1 }))
+    await Promise.all(
+      files.slice(at, at + REMOVE_BATCH).map(async file => {
+        const path = `${folder}/${file.name}`
 
-    if (ran.exitCode === 0) continue
-    for (const file of batch) if (file.size > 0) await $.fs.write(`${folder}/${file.name}`, '').catch(() => undefined)
+        if (await $.fs.remove(path).then(() => true, () => false)) return
+        if (file.size > 0) await $.fs.write(path, '').catch(() => undefined)
+      }),
+    )
   }
 }
 
@@ -940,7 +958,7 @@ const refresh = async ($: Engine, isFull = false): Promise<void> => {
 
   noteLimits($, fast, now)
   dropAlerts(alert => alert.until !== null && alert.until <= now)
-  const next: Snapshot = { ...slow, ...fast, mode, style, title: sessionTitle, color: sessionColor }
+  const next: Snapshot = { ...slow, ...fast, mode, waiting: waitingFor, style, title: sessionTitle, color: sessionColor }
 
   if (JSON.stringify(next) !== JSON.stringify(await read($, snap))) await update($, snap, () => next)
 }
@@ -1212,6 +1230,7 @@ export const register: Register = (on, options) => {
 
   on('session.start', async ($, e, next) => {
     await findAssets($).catch(() => undefined)
+    mode = (await $.state.get({ plugin: 'engine', key: 'mode' }).catch(() => undefined))?.value ?? mode
     refresher?.cancel()
     refresher = $.clock.every(FAST_MS, () => void refresh($).catch(() => undefined))
     startPlayer($)
@@ -1228,11 +1247,27 @@ export const register: Register = (on, options) => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
-  // The permission mode reaches plugins on the settings hooks' own input, and so does the name the session was given
-  // (`/rename`'s, never the title the engine writes for it).
+  // The name the session was given (`/rename`'s, never the title the engine writes for it) reaches plugins on the
+  // settings hooks' own input, and so does the permission mode, where the engine serves no value of its own.
   on('classic.UserPromptSubmit', async ($, e, next) => {
     mode = e.permission_mode ?? mode
     sessionTitle = e.session_title?.trim() || null
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // The permission mode shows as it changes (shift+tab, a plan approved), not at the next prompt.
+  on('state.set', { plugin: 'engine', key: 'mode' }, async ($, e, next) => {
+    mode = e.value ?? mode
+    await refresh($).catch(() => undefined)
+
+    return next(e)
+  }).catch(($, e, next) => next(e))
+
+  // While the session waits on the person (an approval, a question, a dialog), the status badge says WAITING and on what.
+  on('session.state', async ($, e, next) => {
+    waitingFor = e.status === 'waiting' ? (e.waitingFor ?? 'input needed') : null
+    await refresh($).catch(() => undefined)
 
     return next(e)
   }).catch(($, e, next) => next(e))
@@ -1630,7 +1665,8 @@ export const register: Register = (on, options) => {
     const viewed = await read($, diffOpen)
     const change = viewed === null || !sections.changes ? undefined : changes.get(viewed.path)
 
-    // A changed file's diff takes the whole pane, and the wheel scrolls it; one no longer changed shows the cards again.
+    // A changed file's diff takes the whole pane, and the wheel scrolls the diff under its card; one no longer changed
+    // shows the cards again.
     if (viewed !== null && change === undefined) void update($, diffOpen, () => null).catch(() => undefined)
     if (viewed !== null && change !== undefined) {
       const paths = [...changes.keys()]
@@ -1752,9 +1788,18 @@ const effortMark = ({ Text }: Kit, effort: Snapshot['effort']) => {
   )
 }
 
-/** Whether a turn runs: a yellow badge and how long the turn has run, or a dim word between turns. */
+/**
+ * Whether the session waits on the person (a blue badge and on what), else
+ * whether a turn runs (a yellow badge and how long the turn has run), or a dim
+ * word between turns.
+ */
 const statusMark = ({ Text }: Kit, shot: Snapshot, isWorking: boolean) =>
-  isWorking ? (
+  shot.waiting !== null ? (
+    <Text>
+      <Text weight="semibold" color={palette.onAccent} backgroundColor={palette.info}>{' ◐ WAITING '}</Text>
+      <Text color={palette.info}>{` ${shot.waiting}`}</Text>
+    </Text>
+  ) : isWorking ? (
     <Text>
       <Text weight="semibold" color={palette.onAccent} backgroundColor={palette.accent}>{' ● WORKING '}</Text>
       {shot.turnSeconds !== null && <Text color={palette.accent}>{` ${duration(shot.turnSeconds)}`}</Text>}
@@ -1763,7 +1808,7 @@ const statusMark = ({ Text }: Kit, shot: Snapshot, isWorking: boolean) =>
     <Text dimColor>○ idle</Text>
   )
 
-/** Row 2: the model on a badge, its effort as a gauge of five steps, and the session's cost. */
+/** Row 2: the model on a badge, its effort as a gauge of five steps, the session's cost, and the prompt cache. */
 const modelRow = (kit: Kit, shot: Snapshot) => {
   const { Text } = kit
 
@@ -1774,6 +1819,7 @@ const modelRow = (kit: Kit, shot: Snapshot) => {
       {effortMark(kit, shot.effort)}
       {shot.usd !== null && <Text dimColor>{SEP}</Text>}
       {shot.usd !== null && <Text>{`$${shot.usd.toFixed(2)}`}</Text>}
+      {shot.cache !== null && <Text dimColor>{`${SEP}cache ${cacheWords(shot.cache)}`}</Text>}
     </Text>
   )
 }
@@ -2013,9 +2059,10 @@ const gaugeLine = (kit: Kit, label: string, percent: number | null, after: strin
 /**
  * The model's card: the model and its effort; the context and the two windows
  * as gauges, the 5h one with its last hour and when it would fill at the
- * present pace; and what the session has cost (each turn's too) and used. Each
- * part shows as its section's setting says, the cost beside the model while
- * the totals are off; none where all three are off.
+ * present pace; and what the session has cost (each turn's too) and used, with
+ * whether the prompt cache is warm and for how long. Each part shows as its
+ * section's setting says, the cost beside the model while the totals are off;
+ * none where all three are off.
  */
 const modelCard = (kit: Kit, shot: Snapshot, columns: number) => {
   const { Box, Text } = kit
@@ -2049,7 +2096,7 @@ const modelCard = (kit: Kit, shot: Snapshot, columns: number) => {
         <Text wrap="truncate-end" dimColor>
           {totals.turns === 0
             ? 'no tokens yet'
-            : `${tokensShort(input)} in · ${tokensShort(totals.output)} out${input > 0 ? ` · cache ${Math.round((totals.cacheRead / input) * 100)}%` : ''}`}
+            : `${tokensShort(input)} in · ${tokensShort(totals.output)} out${input > 0 ? ` · cache ${Math.round((totals.cacheRead / input) * 100)}%` : ''}${shot.cache === null ? '' : ` · ${cacheWords(shot.cache)}`}`}
         </Text>
       )}
     </Box>
@@ -2228,6 +2275,8 @@ const changesCard = (kit: Kit, Button: Elements['terminal']['Button'], shot: Sna
  * buttons (and keys) back to the cards (b), to its whole text or its changes
  * alone (w), and to the changed file before or after it (p, n); under the
  * card the diff, which `Code` draws with its line numbers, marks and colors.
+ * In the terminal the diff alone scrolls (`overflowY`): the card stays put
+ * above it. Other surfaces scroll the whole pane.
  */
 const diffView = (
   kit: Kit,
@@ -2261,22 +2310,24 @@ const diffView = (
           <Text dimColor>{which}</Text>
         </Box>
       </Box>
-      {diff === null && (
-        <Text key="diff-none" dimColor wrap="wrap">
-          too large to compare here
-        </Text>
-      )}
-      {diff !== null && isWhole && !diff.isWhole && (
-        <Text key="diff-whole-note" dimColor wrap="wrap">
-          the whole file is too long to draw: its changes are shown
-        </Text>
-      )}
-      {diff !== null && <Code key="diff-code" source={diff.text} format="diff" path={change.path} />}
-      {diff?.isCut === true && (
-        <Text key="diff-cut" dimColor wrap="wrap">
-          {`cut at ${DIFF_CHARS.toLocaleString('en-US')} characters`}
-        </Text>
-      )}
+      <Box key="diff-body" flexDirection="column" overflowY="scroll">
+        {diff === null && (
+          <Text key="diff-none" dimColor wrap="wrap">
+            too large to compare here
+          </Text>
+        )}
+        {diff !== null && isWhole && !diff.isWhole && (
+          <Text key="diff-whole-note" dimColor wrap="wrap">
+            the whole file is too long to draw: its changes are shown
+          </Text>
+        )}
+        {diff !== null && <Code key="diff-code" source={diff.text} format="diff" path={change.path} />}
+        {diff?.isCut === true && (
+          <Text key="diff-cut" dimColor wrap="wrap">
+            {`cut at ${DIFF_CHARS.toLocaleString('en-US')} characters`}
+          </Text>
+        )}
+      </Box>
     </Box>
   )
 }

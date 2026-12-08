@@ -115,6 +115,13 @@ export type SessionColor = 'red' | 'blue' | 'green' | 'yellow' | 'purple' | 'ora
 /** The memory files the context carries, by where each was loaded from. */
 export type Memory = { total: number; byType: { type: string; count: number }[] }
 
+/**
+ * The main conversation's prompt cache, as the HUD shows it: whether it is warm,
+ * and the minutes until it expires unless a request reads it first (rounded up;
+ * null while it is cold).
+ */
+export type PromptCache = { isWarm: boolean; minutesLeft: number | null }
+
 /** The tool surface, split by where each part comes from. */
 export type Tools = { builtIn: number; mcp: number; mcpServers: number; skills: number | null; commands: number | null }
 
@@ -127,16 +134,24 @@ export type Snapshot = {
   model: string
   /** The main thread's effort: a level, a token budget, or unknown. */
   effort: string | number | null
+  /**
+   * The context's fill, the tokens it holds and the window they are measured
+   * against, as `/context` measures them: the compaction window where one smaller
+   * than the model's is set, else the model's. Null where the engine has no reading.
+   */
   contextPercent: number | null
-  /** The tokens the context holds and the window's size, where the engine says. */
   contextTokens: number | null
   contextWindow: number | null
   limits: Limit[]
   usd: number | null
+  /** The prompt cache; null before the session's first response. */
+  cache: PromptCache | null
   memory: Memory | null
   hooks: number
   tools: Tools
   mode: string | null
+  /** What the session waits on the person for, in Claude Code's words (`permission prompt`, `input needed`); null while it does not. */
+  waiting: string | null
   style: string | null
   /** The name the session was given (`/rename`), and the color `/color` set it; null where none was. */
   title: string | null
